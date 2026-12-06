@@ -197,6 +197,16 @@
   .cat-grid button:active{background:#f1f2f4}
   .cat-grid small{color:var(--tinta3);font-size:11px;font-variant-numeric:tabular-nums}
   .room{margin:13px 0 3px;font-size:11px;font-weight:600;color:var(--tinta2)}
+  #swapAviso{
+    display:flex;align-items:center;gap:8px;margin:0 0 8px;padding:9px 11px;
+    background:#fff7ed;border:1px solid #fcd9a4;border-radius:9px;color:#b45309;font-weight:500
+  }
+  #swapAviso button{
+    margin-left:auto;border:none;background:none;color:#b45309;font:inherit;font-weight:600;
+    cursor:pointer;padding:2px 4px;text-decoration:underline
+  }
+  body.cambiando .cat-grid button{border-color:#fcd9a4;background:#fffbf5}
+  body.cambiando .cat-grid button:hover{border-color:#f59e0b;background:#fff7ed}
   details.grupo{margin-top:4px;border-top:none}
   details.grupo > summary{
     font-size:12.5px;color:var(--tinta);font-weight:500;padding:8px 0;
@@ -346,6 +356,7 @@
   <div class="hint" id="areaTotal"></div>
 
   <h2>Muebles</h2>
+  <div id="swapAviso" class="hint" style="display:none"></div>
   <div class="seg" style="margin-bottom:7px">
     <button id="ifcMueblesOn" class="on">Con los del plano</button>
     <button id="ifcMueblesOff">Vacío para amueblar</button>
@@ -445,6 +456,9 @@
     <button id="rotL" class="mini" title="Girar 45° a la izquierda"><svg class="ico" viewBox="0 0 24 24"><path d="M4.4 11.4a7.7 7.7 0 1 1 1.7 7"/><polyline points="2.3 6.6 4.4 11.6 9.4 9.5"/></svg></button>
     <button id="rotR" class="mini" title="Girar 45° a la derecha"><svg class="ico flip" viewBox="0 0 24 24"><path d="M4.4 11.4a7.7 7.7 0 1 1 1.7 7"/><polyline points="2.3 6.6 4.4 11.6 9.4 9.5"/></svg></button>
     <button id="lockBtn" title="Permitir mover este elemento">🔒</button>
+    <button id="swapBtn" class="mini" title="Cambiarlo por otro mueble" style="display:none">
+      <svg class="ico" viewBox="0 0 24 24"><path d="M4 8h12l-3-3M20 16H8l3 3"/></svg>
+    </button>
     <button id="delBtn" class="mini" title="Quitar este mueble" style="display:none">
       <svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16M10 7V5h4v2M6 7l1 13h10l1-13"/></svg>
     </button>
@@ -1551,10 +1565,88 @@ function select(it){
     ajustarEncuadre();
   }
   document.getElementById('selName').textContent = it.category.replace(/^Mueble · /,'');
-  delBtn.style.display = it.fromCatalog ? 'flex' : 'none';
+  delBtn.style.display  = it.fromCatalog ? 'flex' : 'none';
+  swapBtn.style.display = it.fromCatalog ? 'flex' : 'none';
   aplicarCandado(it);
   showDims(it); showColor(it); showProps(it); updateMeasures();
 }
+
+/* ---------------- cambiar un mueble por otro ----------------
+   El mueble queda marcado y el siguiente que elijas ocupa su sitio,
+   con su giro, su altura y su color. */
+let sustituyendo = null;
+const swapAviso = document.getElementById('swapAviso');
+
+function pintarAvisoSwap(){
+  document.body.classList.toggle('cambiando', !!sustituyendo);
+  if(!sustituyendo){ swapAviso.style.display = 'none'; swapAviso.innerHTML = ''; return; }
+  swapAviso.style.display = 'flex';
+  swapAviso.innerHTML = 'Elige el que sustituye a «' +
+    (sustituyendo.entryName || 'este mueble').replace(/[<>]/g,'') + '»<button>cancelar</button>';
+  swapAviso.querySelector('button').onclick = ()=> cancelarSwap(true);
+}
+function cancelarSwap(avisar){
+  if(!sustituyendo) return;
+  sustituyendo = null;
+  pintarAvisoSwap();
+  if(avisar) toast('Cambio cancelado');
+}
+function pedirSustituto(it){
+  if(sustituyendo === it){ cancelarSwap(true); return; }
+  sustituyendo = it;
+  pintarAvisoSwap();
+  if(innerWidth <= 820){
+    panelIzq.classList.remove('plegado');   // hay que poder llegar al catálogo
+    ajustarEncuadre();
+  }
+  swapAviso.scrollIntoView({block:'nearest', behavior:'smooth'});
+  toast('Ahora elige el mueble que lo sustituye');
+}
+
+async function sustituirPor(entry){
+  const viejo = sustituyendo;
+  sustituyendo = null;
+  pintarAvisoSwap();
+  if(!viejo || !viejo.mesh) return;
+
+  const estado = {
+    p: viejo.mesh.position.toArray(),
+    r: [viejo.mesh.rotation.x, viejo.mesh.rotation.y, viejo.mesh.rotation.z],
+    s: [1,1,1]
+  };
+  const colorFijo = viejo.colorFijo, enPared = viejo.enPared, incl = viejo.inclinacion;
+  const alto = enPared ? alturaColgado(viejo) : null;
+  const nombreViejo = viejo.entryName || 'el anterior';
+
+  const nuevo = await Promise.resolve(place(entry, estado));
+  if(!nuevo){ toast('No se pudo poner ' + entry.name); return; }
+
+  borrarItem(viejo);
+
+  if(enPared){
+    nuevo.enPared = true;
+    nuevo.inclinacion = incl ?? 0;
+    nuevo.mesh.rotation.order = 'YXZ';
+    ponerAlturaColgado(nuevo, alto);
+    pegarAPared(nuevo);
+  }else{
+    posarEnSuelo(nuevo);
+    resolverChoques(nuevo);
+  }
+  nuevo.mesh.updateMatrixWorld(true);
+  sincronizarAristas(nuevo);
+  if(colorFijo) pintarItem(nuevo, colorFijo, null);
+
+  buildFilters();
+  select(nuevo);
+  toast(nombreViejo + ' → ' + entry.name);
+}
+
+const swapBtn = document.getElementById('swapBtn');
+swapBtn.onclick = ()=>{
+  if(!selected || !selected.fromCatalog) return;
+  pedirSustituto(selected);
+};
 
 const delBtn = document.getElementById('delBtn');
 delBtn.onclick = ()=>{
@@ -1879,7 +1971,7 @@ addEventListener('keydown', e=>{
   if(k==='.') moverVista( PASO, 0);
   if(k==='q') girarSeleccion(-1);
   if(k==='e') girarSeleccion( 1);
-  if(k==='escape') select(null);
+  if(k==='escape'){ cancelarSwap(true); select(null); }
   if((k==='delete' || k==='supr') && selected?.fromCatalog){
     borrarItem(selected);
     buildFilters();
@@ -2472,7 +2564,7 @@ function buildCatalogUI(){
     for(const e of piezas){
       const b = document.createElement('button');
       b.innerHTML = e.name + '<small>' + e.dim + ' m</small>';
-      b.onclick = ()=>place(e);
+      b.onclick = ()=> sustituyendo ? sustituirPor(e) : place(e);
       grid.appendChild(b);
     }
     box.appendChild(d);
@@ -2487,6 +2579,7 @@ const leerDisenos = ()=>{ try{ return JSON.parse(localStorage.getItem(DKEY) || '
 const escribirDisenos = d => { try{ localStorage.setItem(DKEY, JSON.stringify(d)); }catch(e){ toast('No se pudo guardar: '+e.message); } };
 
 function borrarItem(it){
+  if(sustituyendo === it){ sustituyendo = null; pintarAvisoSwap(); }
   if(selected === it) select(null);
   model.remove(it.mesh);
   if(it.edges) model.remove(it.edges);

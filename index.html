@@ -109,6 +109,17 @@
   }
   .dimgrid input:focus{outline:none;border-color:var(--accent)}
   .dimgrid input:disabled{background:#f3f4f7;color:var(--ink-soft)}
+  .dimgrid input::-webkit-outer-spin-button,
+  .dimgrid input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+  .dimgrid input{-moz-appearance:textfield;padding-right:20px}
+  .dimfield{position:relative;display:block}
+  .spin{position:absolute;right:3px;top:3px;bottom:3px;display:flex;flex-direction:column;gap:1px}
+  .spin button{
+    flex:1;width:16px;border:none;background:#eef1f6;border-radius:4px;cursor:pointer;
+    font-size:8px;line-height:1;color:var(--ink-soft);padding:0
+  }
+  .spin button:hover{background:var(--accent);color:#fff}
+  .spin button:disabled{opacity:.4;cursor:default}
   #panelToggle{display:none}
   #barra{display:none}
 
@@ -202,7 +213,7 @@
     <button id="camUp" title="Subir la vista">▴</button>
     <button id="camRight" title="Girar 45° (tecla .)">↷</button>
   </div>
-  <div class="hint">rueda: zoom · arrastrar: mover el plano</div>
+  <div class="hint">arrastrar: orbitar · rueda: zoom · botón derecho: mover el plano</div>
 
   <h2>Mis diseños</h2>
   <div class="row">
@@ -218,7 +229,8 @@
     <div class="seg" id="styles"></div>
 
     <h2>Cámara</h2>
-    <label><input type="checkbox" id="optOrbita"> Órbita libre en 3D</label>
+    <label><input type="checkbox" id="optNivel"> Mantener la altura de la vista al orbitar</label>
+    <label><input type="checkbox" id="optGiroLibre"> Girar muebles sin saltos de 45°</label>
 
     <h2>Colorear por</h2>
     <div class="seg" id="colorby"></div>
@@ -257,7 +269,8 @@
     <div class="kbd">
       <b>Clic</b> seleccionar · <b>Doble clic</b> encuadrar<br>
       <b>Rueda</b> zoom hacia el ratón · <b>Botón dcho.</b> paneo<br>
-      <b>,</b> y <b>.</b> giran la vista · <b>Q</b> y <b>E</b> giran el mueble<br>
+      <b>,</b> y <b>.</b> giran la vista 45° · <b>Q</b> y <b>E</b> giran el mueble<br>
+      <b>Mayús</b> mientras giras: ángulo libre<br>
       <b>G</b> mover · <b>R</b> girar · <b>S</b> estirar · <b>Esc</b> soltar<br>
       <b>H</b> ocultar · <b>Alt+H</b> mostrar todo · <b>Supr</b> borrar mueble
     </div>
@@ -333,9 +346,9 @@ controls.dampingFactor = .075;
 controls.zoomToCursor = true;          // zoom hacia el puntero
 controls.zoomSpeed = .9;
 controls.maxPolarAngle = Math.PI*0.495;
-controls.enableRotate = false;         // nada de orbitar a mano: se gira en saltos
-controls.mouseButtons = {LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN};
-controls.touches = {ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN};
+controls.minPolarAngle = .18;
+controls.mouseButtons = {LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN};
+controls.touches = {ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN};
 
 /* giro por saltos de 45° y dos alturas de vista, como en el juego */
 const PASO = Math.PI/4;
@@ -737,9 +750,11 @@ function finishModel(name){
   document.getElementById('clip').value = 1;
   updateClip();
   calcularCotasSuelo();
+  calcularCajasMuro();
   modoSims(modoVista);
   updateAreas();
-  window.__viewer = {items, model, camera, controls, get bbox(){return bbox;}};
+  window.__viewer = {items, model, camera, controls, get bbox(){return bbox;},
+    get muros(){return cajasMuro;}, resolver:resolverChoques, posar:posarEnSuelo};
   toast(name + ' · ' + items.length + ' piezas');
 }
 
@@ -877,13 +892,26 @@ document.getElementById('camLeft').onclick  = ()=> moverVista(-PASO, 0);
 document.getElementById('camRight').onclick = ()=> moverVista( PASO, 0);
 document.getElementById('camUp').onclick    = ()=> moverVista(0, -0.22);
 document.getElementById('camDown').onclick  = ()=> moverVista(0,  0.22);
-document.getElementById('optOrbita').onchange = e=>{
-  controls.enableRotate = e.target.checked;
-  controls.mouseButtons = e.target.checked
-    ? {LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN}
-    : {LEFT: THREE.MOUSE.PAN,    MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN};
-  toast(e.target.checked ? 'Órbita libre: arrastra para girar en 3D' : 'Vista por saltos de 45°');
+document.getElementById('optNivel').onchange = e=>{
+  if(e.target.checked){
+    const phi = leerVista().phi;
+    controls.minPolarAngle = controls.maxPolarAngle = phi;
+    toast('Vista a nivel: al orbitar no cambia la altura');
+  }else{
+    controls.minPolarAngle = .18;
+    controls.maxPolarAngle = Math.PI*0.495;
+    toast('Órbita libre en vertical y horizontal');
+  }
 };
+document.getElementById('optGiroLibre').onchange = e=>{
+  gizmo.setRotationSnap(e.target.checked ? null : Math.PI/4);
+  toast(e.target.checked ? 'Giro continuo' : 'Giro en saltos de 45°');
+};
+/* con Mayúsculas pulsada el giro es libre aunque esté el salto activo */
+addEventListener('keydown', e=>{ if(e.key === 'Shift') gizmo.setRotationSnap(null); });
+addEventListener('keyup',   e=>{
+  if(e.key === 'Shift' && !document.getElementById('optGiroLibre').checked) gizmo.setRotationSnap(Math.PI/4);
+});
 
 document.getElementById('clip').oninput = updateClip;
 function updateClip(){
@@ -960,7 +988,7 @@ function updateMeasures(){
 }
 
 /* imán: al soltar, pega a la cara más próxima si está a <10 cm */
-function snapSelected(){
+function snapSelected(callado){
   if(!selected || !opt('optSnap')) return;
   const b = new THREE.Box3().setFromObject(selected.mesh);
   const c = b.getCenter(new THREE.Vector3()), size = b.getSize(new THREE.Vector3());
@@ -980,7 +1008,7 @@ function snapSelected(){
     const d = best.dir.clone().multiplyScalar(best.gap);
     selected.mesh.position.add(d);
     selected.edges?.position.add(d);
-    toast('Pegado al muro');
+    if(!callado) toast('Pegado al muro');
   }
 }
 
@@ -1058,7 +1086,7 @@ function girarSeleccion(dir){
   if(selected.locked){ toast('Abre el candado para girarlo'); return; }
   selected.mesh.rotation.y += dir * Math.PI/4;
   selected.mesh.updateMatrixWorld(true);
-  if(selected.isFurniture) posarEnSuelo(selected);
+  if(selected.isFurniture){ posarEnSuelo(selected); resolverChoques(selected); }
   sincronizarAristas(selected);
   showDims(selected); showProps(selected); updateMeasures();
 }
@@ -1110,6 +1138,9 @@ function estirar(it, eje, valor){
   showDims(it); showProps(it); updateMeasures();
 }
 
+const PASO_CM = .05;                       // las flechas van de 5 en 5 cm, siempre redondo
+const aPaso = v => Math.max(PASO_CM, Math.round(v / PASO_CM) * PASO_CM);
+
 function showDims(it){
   const box = document.getElementById('dims');
   const t = tamLocal(it);
@@ -1117,13 +1148,42 @@ function showDims(it){
   box.innerHTML =
     '<div class="dimgrid">' +
     [['x','Ancho',t.x],['z','Fondo',t.z],['y','Alto',t.y]].map(([eje,txt,v])=>
-      `<label>${txt}<input type="number" step="0.05" min="0.02" data-eje="${eje}" value="${v.toFixed(2)}"${dis}></label>`
+      `<label>${txt}
+         <span class="dimfield">
+           <input type="number" step="0.05" min="0.05" data-eje="${eje}" value="${v.toFixed(2)}"${dis}>
+           <span class="spin">
+             <button data-eje="${eje}" data-d="1"${dis}>▴</button>
+             <button data-eje="${eje}" data-d="-1"${dis}>▾</button>
+           </span>
+         </span>
+       </label>`
     ).join('') + '</div>' +
-    `<div class="hint">${it.locked ? 'Abre el candado para cambiar las medidas' : 'Metros. Usa las flechas ↑↓ del teclado para estirar'}</div>`;
+    `<div class="hint">${it.locked
+        ? 'Abre el candado para cambiar las medidas'
+        : 'Metros. Las flechas van de 5 en 5 cm; a mano puedes poner cualquier valor'}</div>`;
+
+  box.querySelectorAll('.spin button').forEach(b=>{
+    b.onclick = ()=> pasoDim(it, b.dataset.eje, +b.dataset.d);
+  });
   box.querySelectorAll('input').forEach(inp=>{
-    inp.oninput = ()=>{ const v = parseFloat(inp.value); if(v>0.01) estirarSinRedibujar(it, inp.dataset.eje, v); };
+    inp.onkeydown = e=>{
+      if(e.key === 'ArrowUp' || e.key === 'ArrowDown'){
+        e.preventDefault();
+        pasoDim(it, inp.dataset.eje, e.key === 'ArrowUp' ? 1 : -1);
+      }
+    };
+    inp.oninput = ()=>{ const v = parseFloat(inp.value); if(v > .01) estirarSinRedibujar(it, inp.dataset.eje, v); };
     inp.onchange = ()=> showDims(it);
   });
+}
+
+/* un toque de flecha = 5 cm, y siempre cae en múltiplo de 5 cm */
+function pasoDim(it, eje, d){
+  if(it.locked) return;
+  const actual = tamLocal(it)[eje];
+  const redondo = Math.round(actual / PASO_CM) * PASO_CM;
+  const destino = aPaso(Math.abs(redondo - actual) > 1e-4 && d > 0 ? redondo : redondo + d * PASO_CM);
+  estirar(it, eje, +destino.toFixed(2));
 }
 function estirarSinRedibujar(it, eje, v){
   const foco = document.activeElement;
@@ -1161,13 +1221,20 @@ gizmo.addEventListener('objectChange', ()=>{
     selected.mesh.rotation.z = 0;
     selected.mesh.updateMatrixWorld(true);
   }
-  if(selected.isFurniture && gizmo.mode !== 'scale') posarEnSuelo(selected);
+  if(selected.isFurniture){
+    if(gizmo.mode !== 'scale') posarEnSuelo(selected);
+    resolverChoques(selected);
+    snapSelected(true);
+  }
   sincronizarAristas(selected);
   showDims(selected); showProps(selected); updateMeasures();
 });
 gizmo.addEventListener('mouseUp', ()=>{
   if(!selected) return;
-  if(gizmo.mode === 'scale' && selected.isFurniture) posarEnSuelo(selected);
+  if(selected.isFurniture){
+    if(gizmo.mode === 'scale') posarEnSuelo(selected);
+    resolverChoques(selected);
+  }
   snapSelected();
   sincronizarAristas(selected);
   showDims(selected); showProps(selected); updateMeasures();
@@ -1354,6 +1421,41 @@ function puntoDeApoyo(){
   }
   const t = controls.target;
   return new THREE.Vector3(t.x, floorUnder(t.x, t.z, t.y), t.z);
+}
+
+/* cajas de los muros y pilares, para que los muebles no los atraviesen */
+let cajasMuro = [];
+function calcularCajasMuro(){
+  cajasMuro = [];
+  for(const it of items){
+    if(it.isFurniture) continue;
+    if(!/wall|curtain|parapet|column/i.test(it.category)) continue;
+    cajasMuro.push(new THREE.Box3().setFromObject(it.mesh));
+  }
+}
+
+/* saca la pieza del muro por su cara más cercana: queda pegada, nunca dentro */
+function resolverChoques(it){
+  if(!cajasMuro.length) return;
+  const b = new THREE.Box3().setFromObject(it.mesh);
+  const c1 = new THREE.Vector3(), c2 = new THREE.Vector3();
+  for(let paso = 0; paso < 4; paso++){
+    let tocado = false;
+    for(const m of cajasMuro){
+      if(!b.intersectsBox(m)) continue;
+      const ox = Math.min(b.max.x, m.max.x) - Math.max(b.min.x, m.min.x);
+      const oy = Math.min(b.max.y, m.max.y) - Math.max(b.min.y, m.min.y);
+      const oz = Math.min(b.max.z, m.max.z) - Math.max(b.min.z, m.min.z);
+      if(ox <= 1e-4 || oz <= 1e-4 || oy <= .02) continue;
+      b.getCenter(c1); m.getCenter(c2);
+      if(ox < oz) it.mesh.position.x += (c1.x < c2.x ? -ox : ox);
+      else        it.mesh.position.z += (c1.z < c2.z ? -oz : oz);
+      it.mesh.updateMatrixWorld(true);
+      b.setFromObject(it.mesh);
+      tocado = true;
+    }
+    if(!tocado) break;
+  }
 }
 
 /* posa una pieza sobre lo que tenga debajo, sin tocar su posición en planta */

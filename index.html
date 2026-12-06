@@ -980,7 +980,7 @@ function setVisible(pred, on){
 let modoVista = 'bajos';          // bajos | enteros | todo
 let altMuros = 0.2;
 
-const esMuro  = c => /wall|curtain|parapet/i.test(c);
+const esMuro  = c => /wall|curtain|parapet|column|pile|footing/i.test(c);
 const esHueco = c => /door|window/i.test(c);
 const esTecho = c => /roof|ceiling|covering/i.test(c);
 
@@ -1022,6 +1022,9 @@ function datosSims(it){
   const sz = bb.getSize(new THREE.Vector3());
   it.simsN = (sz.x <= sz.z) ? new THREE.Vector3(1,0,0) : new THREE.Vector3(0,0,1);
   it.simsGrosor = Math.min(sz.x, sz.z);
+  // pilar: planta casi cuadrada, sin una cara larga que mande
+  it.simsPilar = /column|pile|footing/i.test(it.category)
+              || Math.max(sz.x, sz.z) < Math.min(sz.x, sz.z) * 1.6;
   it.simsCentro = bb.getCenter(new THREE.Vector3());
   it.simsBase = bb.min.y;
   return it;
@@ -1032,6 +1035,14 @@ const rayoSuelo = new THREE.Raycaster();
 function tapaLaVista(it, mirada){
   datosSims(it);
   const n = it.simsN;
+  const suelo0 = sueloDe(it.simsBase);
+  if(it.simsPilar){
+    // si pisa forjado, esta dentro: se agacha siempre
+    rayoSuelo.set(new THREE.Vector3(it.simsCentro.x, sueloDe(it.simsBase) + 1.2, it.simsCentro.z),
+                  new THREE.Vector3(0,-1,0));
+    rayoSuelo.far = 1.6;
+    return !!mallasDeSuelo().length && rayoSuelo.intersectObjects(mallasDeSuelo(), false).length > 0;
+  }
   const haciaElFondo = n.dot(mirada) >= 0 ? n : n.clone().negate();
   const suelo = sueloDe(it.simsBase);
   const suelos = mallasDeSuelo();
@@ -1898,6 +1909,12 @@ const ARO = (rad,tubo,altoRel,x,y,z,c,arco=3.6)=>{
   g.translate(x,y,z);
   return paint(g,c);
 };
+const CYX = (r,largo,x,y,z,c,rx=0)=>{
+  const g = new THREE.CylinderGeometry(r,r,largo,16);
+  g.rotateZ(Math.PI/2);
+  if(rx) g.rotateX(rx);
+  g.translate(x,y,z); return paint(g,c);
+};
 const SP = (r,x,y,z,c)=>{
   const g = new THREE.SphereGeometry(r,10,8);
   g.translate(x,y,z); return paint(g,c);
@@ -1953,29 +1970,38 @@ const CATALOG = [
    B(.9,.3,.85, 0,.25,0, PAL.telaCal), B(.9,.5,.2, 0,.55,-.32, PAL.telaCal),
    B(.18,.45,.85, -.36,.5,0, PAL.telaCal), B(.18,.45,.85, .36,.5,0, PAL.telaCal),
    ...legs(.9,.85,.1,PAL.maderaOsc,.06)]},
- {room:'Salón', name:'Butaca giratoria', dim:'0,78 × 0,80', build:()=>{
+ {room:'Salón', name:'Butaca giratoria', dim:'0,78 × 0,78', build:()=>{
    const A = PAL.naranja, OS = PAL.naranjaOsc, CR = PAL.cromo;
-   const aspas = [0,1,2,3,4].flatMap(i=>{
+   const INC = .17;                                       // lo que se echa atrás el respaldo
+   const p = [];
+
+   // base de cinco aspas planas, sin ruedas
+   for(let i=0;i<5;i++){
      const a = i*Math.PI*2/5;
-     return [
-       BRAD(.30,.035,.07, .18,.045, CR, a),                       // aspa
-       SP(.035, Math.cos(a)*.31, .035, -Math.sin(a)*.31, PAL.oscuro)  // rueda
-     ];
-   });
-   return [
-     ...aspas,
-     CO(.075,.055,.05, 0,.075,0, CR),                             // tapa del pie
-     CY(.035,.20, 0,.18,0, CR),                                   // columna
-     CO(.055,.085,.05, 0,.30,0, CR),                              // plato
-     RB(.56,.07,.54, 0,.345,.01, OS, .09),                        // chasis bajo el asiento
-     RB(.64,.17,.60, 0,.44,.01, A, .15),                          // cojín del asiento, mullido
-     // respaldo suelto: capsula redondeada, mas estrecha que el asiento y separada de el
-     RB(.50,.46,.15, 0,.80,-.255, A, .14, -.12),
-     ARO(.255,.075, 2.9, 0,.80,-.235, A, 2.0),                    // canto que lo redondea
-     RB(.40,.04,.11, 0,.655,-.235, OS, .03, -.12),                // costura baja
-     RB(.40,.04,.11, 0,.935,-.27, OS, .03, -.12),                 // costura alta
-     B(.07,.16,.07, 0,.60,-.25, PAL.cromo)                        // pie que une respaldo y asiento
-   ];
+     p.push(BRAD(.33,.026,.07, .185,.033, CR, a));
+     p.push(BRAD(.06,.02,.04, .345,.02, CR, a));
+   }
+   p.push(CO(.08,.055,.05, 0,.06,0, CR));
+   p.push(CY(.03,.13, 0,.14,0, CR));
+   p.push(CO(.048,.095,.04, 0,.225,0, CR));
+
+   // asiento: faldón y cojín, bien redondeados
+   p.push(RB(.70,.11,.58, 0,.30,.01, OS, .11));
+   p.push(RB(.74,.17,.62, 0,.42,.01, A, .15));
+   p.push(CYX(.085,.70, 0,.405,.30, A));                  // el morro del cojín, caído
+
+   // respaldo, pegado al asiento e inclinado
+   p.push(BR(.70,.40,.17, 0,.63,-.215, A, -INC));
+   p.push(CYX(.085,.70, 0,.822,-.275, A, -INC));          // canto de arriba, mullido
+   p.push(BR(.62,.05,.15, 0,.465,-.17, OS, -INC));        // hendidura con el asiento
+
+   // capitoné de la pana
+   const caraZ = y => -.215 + Math.cos(INC)*.088 - (y - .63)*Math.tan(INC);
+   for(const y of [.55,.72])
+     for(const x of [-.21,0,.21]) p.push(SP(.023, x, y, caraZ(y), OS));
+   for(const x of [-.18,.18]) p.push(SP(.021, x, .497, .06, OS));
+
+   return p;
  }},
  {room:'Salón', name:'Mesa centro', dim:'1,10 × 0,60', build:()=>[
    B(1.1,.05,.6, 0,.4,0, PAL.madera), ...legs(1.1,.6,.38,PAL.maderaOsc,.06),

@@ -246,11 +246,25 @@
     #panelToggle .ico{transition:transform .2s}
     #left.plegado #panelToggle .ico{transform:rotate(180deg)}
     #right{
-      top:calc(10px + env(safe-area-inset-top)); left:10px; right:10px; width:auto;
-      max-height:36vh; padding:11px 13px; border-radius:12px
+      top:calc(8px + env(safe-area-inset-top)); left:auto; right:8px;
+      width:min(214px, 62vw); max-height:44vh; padding:9px 10px; border-radius:11px;
+      font-size:11.5px
     }
-    .dimgrid input{padding:9px 2px;font-size:14px}
-    .dimfield button{width:24px;font-size:14px}
+    #right h1{font-size:12.5px}
+    #right .selhead{gap:5px}
+    #right .mini,#right #lockBtn{padding:5px 7px;font-size:11.5px}
+    #right .ico{width:14px;height:14px}
+    #right .dimgrid{gap:4px;margin:7px 0 0}
+    #right .dimgrid label{font-size:9.5px;gap:2px}
+    #right .dimgrid input{padding:5px 1px;font-size:11.5px;border-radius:6px}
+    #right .dimfield button{width:15px;font-size:11px;border-radius:5px}
+    #right details summary{padding:7px 0;font-size:11.5px}
+    #right h2{font-size:10px;margin:9px 0 5px}
+    #right .paleta{gap:3px}
+    #right .colorlibre{font-size:10.5px}
+    #right .colorlibre input[type=color]{width:28px;height:22px}
+    #right .modopint{padding:6px 8px;font-size:11px}
+    #right td{padding:4px 0;font-size:11px}
     #barra{
       display:flex; gap:8px; position:absolute; right:12px;
       bottom:calc(56vh + 12px); z-index:4; transition:bottom .2s
@@ -270,7 +284,8 @@
     .row input[type=text],.row input[type=number],.row button,.mini{padding:11px 12px;font-size:13px}
     label{padding:8px 0}
     details summary{padding:12px 0}
-    #toast{bottom:auto;top:calc(14px + env(safe-area-inset-top))}
+    #toast{bottom:calc(56vh + 70px);top:auto;max-width:86vw;font-size:12px;padding:8px 13px}
+    #left.plegado ~ #toast{bottom:138px}
   }
 </style>
 </head>
@@ -362,7 +377,7 @@
     <div class="seg" id="colorby"></div>
 
     <h2>Cotas</h2>
-    <label><input type="checkbox" id="optDims" checked> Medidas del elemento</label>
+    <label><input type="checkbox" id="optDims"> Cotas del elemento sobre la escena</label>
     <label><input type="checkbox" id="optDist" checked> Distancias a los muros</label>
     <label><input type="checkbox" id="optArea"> Medidas de las estancias</label>
     <label><input type="checkbox" id="optSnap" checked> Imán a los muros (10 cm)</label>
@@ -2082,7 +2097,8 @@ function place(entry, estado){
   const off = camera.position.clone().sub(controls.target);
   controls.target.copy(centro);
   camera.position.copy(centro).add(off);
-  toast(entry.name + ' · arrástralo con la flecha, R gira, S estira');
+  toast(esTactil ? entry.name + ' · arrástralo con el dedo'
+                 : entry.name + ' · arrástralo, R gira, S estira');
   return it;
 }
 

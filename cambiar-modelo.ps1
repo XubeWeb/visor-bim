@@ -38,7 +38,7 @@ if ($Anadir -and (Test-Path $json)) {
 $nuevo = [pscustomobject]@{ nombre = $Nombre; archivo = $archivo }
 $lista = @($nuevo) + $lista
 $filas = $lista | ForEach-Object { '  { "nombre": "' + $_.nombre + '", "archivo": "' + $_.archivo + '" }' }
-Set-Content $json ("[`n" + ($filas -join ",`n") + "`n]") -Encoding utf8
+[IO.File]::WriteAllText($json, "[`n" + ($filas -join ",`n") + "`n]`n", (New-Object Text.UTF8Encoding $false))
 Write-Host "Lista actualizada: $(($lista | ForEach-Object { $_.nombre }) -join ', ')" -ForegroundColor Green
 
 if ($SinPublicar) { Write-Host "Hecho. No he publicado nada (-SinPublicar)."; exit 0 }

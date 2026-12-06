@@ -1015,7 +1015,7 @@ const qParam = new URLSearchParams(location.search).get('ifc');
   let lista = [];
   try{
     const r = await fetch('modelo/modelos.json', {cache:'no-cache'});
-    if(r.ok) lista = await r.json();
+    if(r.ok) lista = JSON.parse((await r.text()).replace(/^﻿/, ''));
   }catch(_){}
   selModel.innerHTML = '<option value="">— maqueta de prueba —</option>' +
     lista.map(m=>`<option value="modelo/${m.archivo}">${m.nombre}</option>`).join('');

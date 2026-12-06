@@ -21,7 +21,7 @@
     padding:14px;font-size:13px;z-index:5
   }
   #left{top:16px;left:16px;width:256px;max-height:calc(100% - 32px);overflow:auto}
-  #right{top:16px;right:16px;width:296px;max-height:calc(100% - 32px);overflow:auto;display:none}
+  #right{top:16px;right:16px;width:236px;max-height:calc(100% - 32px);overflow:auto;display:none;padding:11px}
   h1{font-size:14px;margin:0 0 10px;letter-spacing:.2px}
   h2{font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--ink-soft);margin:16px 0 7px}
   h2:first-of-type{margin-top:8px}
@@ -100,27 +100,26 @@
     font-size:14px;line-height:1;padding:5px 8px
   }
   #lockBtn.open{border-color:var(--accent);background:#eef5ff}
-  .dimgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:10px 0 4px}
-  .dimgrid label{display:flex;flex-direction:column;gap:3px;font-size:10.5px;
-    text-transform:uppercase;letter-spacing:.5px;color:var(--ink-soft);padding:0}
+  .dimgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px;margin:8px 0 2px}
+  .dimgrid label{display:flex;flex-direction:column;gap:2px;font-size:9.5px;
+    text-transform:uppercase;letter-spacing:.4px;color:var(--ink-soft);padding:0}
+  .dimfield{display:flex;align-items:stretch;gap:2px}
   .dimgrid input{
-    width:100%;padding:6px 7px;border:1px solid var(--line);border-radius:8px;
-    background:#fff;color:var(--ink);font:inherit;font-size:13px;text-align:right
+    flex:1;min-width:0;padding:4px 2px;border:1px solid var(--line);border-radius:7px;
+    background:#fff;color:var(--ink);font:inherit;font-size:12.5px;text-align:center;
+    -moz-appearance:textfield
   }
-  .dimgrid input:focus{outline:none;border-color:var(--accent)}
-  .dimgrid input:disabled{background:#f3f4f7;color:var(--ink-soft)}
   .dimgrid input::-webkit-outer-spin-button,
   .dimgrid input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
-  .dimgrid input{-moz-appearance:textfield;padding-right:20px}
-  .dimfield{position:relative;display:block}
-  .spin{position:absolute;right:3px;top:3px;bottom:3px;display:flex;flex-direction:column;gap:1px}
-  .spin button{
-    flex:1;width:16px;border:none;background:#eef1f6;border-radius:4px;cursor:pointer;
-    font-size:8px;line-height:1;color:var(--ink-soft);padding:0
+  .dimgrid input:focus{outline:none;border-color:var(--accent)}
+  .dimgrid input:disabled{background:#f3f4f7;color:var(--ink-soft)}
+  .dimfield button{
+    width:17px;border:1px solid var(--line);background:#f5f7fa;border-radius:6px;cursor:pointer;
+    font-size:12px;line-height:1;color:var(--ink-soft);padding:0
   }
-  .spin button:hover{background:var(--accent);color:#fff}
-  .spin button:disabled{opacity:.4;cursor:default}
-  .paleta{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;margin:6px 0 4px}
+  .dimfield button:hover{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .dimfield button:disabled{opacity:.4;cursor:default}
+  .paleta{display:grid;grid-template-columns:repeat(8,1fr);gap:3px;margin:5px 0 3px}
   .paleta button{
     aspect-ratio:1;border:1px solid rgba(40,48,66,.18);border-radius:6px;cursor:pointer;padding:0
   }
@@ -147,8 +146,14 @@
     #left.plegado #panelToggle{transform:rotate(180deg)}
     #right{
       top:calc(8px + env(safe-area-inset-top)); left:8px; right:8px; width:auto;
-      max-height:40vh
+      max-height:34vh; padding:10px 12px; font-size:12px
     }
+    #right h1{font-size:13px}
+    .dimgrid{gap:4px;margin:6px 0 2px}
+    .dimgrid input{padding:7px 2px;font-size:14px}
+    .dimfield button{width:22px;font-size:14px}
+    .dimgrid label{font-size:9px}
+    .paleta button{border-radius:5px}
     #barra{
       display:flex; gap:8px; position:absolute; right:10px;
       bottom:calc(52vh + 10px); z-index:4
@@ -180,6 +185,7 @@
   }
   .tag.dist{color:#b4530d;border-color:rgba(214,120,30,.45);background:rgba(255,248,240,.95)}
   .tag.area{color:#1d5c8c;border-color:rgba(40,110,170,.35);background:rgba(240,249,255,.95);font-size:12.5px}
+  .tag.cota{color:#2a3346;border-color:rgba(40,48,66,.2);background:rgba(255,255,255,.95);font-size:11px;padding:1px 5px}
 </style>
 </head>
 <body>
@@ -218,6 +224,7 @@
     <button id="medOn">Mostrar</button>
     <button id="medOff" class="on">Ocultar</button>
   </div>
+  <div class="hint" id="areaTotal"></div>
 
   <h2>Muebles</h2>
   <div class="seg" style="margin-bottom:7px">
@@ -1088,17 +1095,48 @@ function snapSelected(callado){
 /* ============================================== áreas de zonas */
 function updateAreas(){
   clearGroup(areas);
-  if(!opt('optArea') || !items.length) return;
+  if(!opt('optArea') || !items.length){
+    const i0 = document.getElementById('areaTotal');
+    if(i0) i0.textContent = '';
+    return;
+  }
   let list = items.filter(i=>/space|zone/i.test(i.category));
   if(!list.length) list = items.filter(i=>/slab|floor|forjado|losa/i.test(i.category));
+  let total = 0, n = 0;
   for(const it of list){
     const b = new THREE.Box3().setFromObject(it.mesh);
     const sz = b.getSize(new THREE.Vector3());
     const a = sz.x * sz.z;
     if(a < .5) continue;
-    const p = b.getCenter(new THREE.Vector3()); p.y = b.max.y + .05;
-    areas.add(tag(`${a.toFixed(1)} m²  ·  ${sz.x.toFixed(2)} × ${sz.z.toFixed(2)} m`, p, 'area'));
+    total += a; n++;
+
+    const y = b.max.y + .02;
+    const dentro = Math.min(.18, Math.min(sz.x, sz.z) * .12);   // la cota va junto al muro
+
+    // largo, pegado al muro de abajo
+    const zc = b.min.z + dentro;
+    const x0 = b.min.x + .04, x1 = b.max.x - .04;
+    areas.add(seg(new THREE.Vector3(x0,y,zc), new THREE.Vector3(x1,y,zc), LINE_DIM));
+    areas.add(seg(new THREE.Vector3(x0,y,zc-.06), new THREE.Vector3(x0,y,zc+.06), LINE_DIM));
+    areas.add(seg(new THREE.Vector3(x1,y,zc-.06), new THREE.Vector3(x1,y,zc+.06), LINE_DIM));
+    areas.add(tag(fmt(sz.x), new THREE.Vector3((x0+x1)/2, y, zc), 'cota'));
+
+    // ancho, pegado al muro de la izquierda
+    const xc = b.min.x + dentro;
+    const z0 = b.min.z + .04, z1 = b.max.z - .04;
+    areas.add(seg(new THREE.Vector3(xc,y,z0), new THREE.Vector3(xc,y,z1), LINE_DIM));
+    areas.add(seg(new THREE.Vector3(xc-.06,y,z0), new THREE.Vector3(xc+.06,y,z0), LINE_DIM));
+    areas.add(seg(new THREE.Vector3(xc-.06,y,z1), new THREE.Vector3(xc+.06,y,z1), LINE_DIM));
+    areas.add(tag(fmt(sz.z), new THREE.Vector3(xc, y, (z0+z1)/2), 'cota'));
+
+    // superficie, en medio de la estancia
+    const c = b.getCenter(new THREE.Vector3()); c.y = y;
+    areas.add(tag(a.toFixed(1).replace('.',',') + ' m²', c, 'area'));
   }
+  const info = document.getElementById('areaTotal');
+  if(info) info.textContent = n
+    ? total.toFixed(1).replace('.',',') + ' m² en ' + n + ' estancias'
+    : '';
 }
 
 /* ============================================== selección */
@@ -1124,7 +1162,62 @@ function pick(ev, devolverHit){
   return null;
 }
 function pickHit(ev){ return pick(ev, true); }
-renderer.domElement.addEventListener('pointerdown', e=>{ e.target._dx=[e.clientX,e.clientY]; });
+/* arrastrar el mueble agarrándolo: lo natural con el dedo y con el ratón */
+const planoSuelo = new THREE.Plane(new THREE.Vector3(0,1,0), 0);
+let arrastre = null;
+
+function puntoEnSuelo(ev){
+  const r = renderer.domElement.getBoundingClientRect();
+  const m = new THREE.Vector2(((ev.clientX-r.left)/r.width)*2-1, -((ev.clientY-r.top)/r.height)*2+1);
+  raycaster.setFromCamera(m, camera);
+  const p = new THREE.Vector3();
+  return raycaster.ray.intersectPlane(planoSuelo, p) ? p : null;
+}
+
+renderer.domElement.addEventListener('pointerdown', e=>{
+  e.target._dx = [e.clientX, e.clientY];
+  if(e.button !== 0 || gizmo.dragging) return;
+  const h = pickHit(e);
+  if(!h) return;
+  const it = h.it;
+  if(!it.isFurniture || it.locked || it.enPared) return;
+  if(selected !== it) select(it);
+  const b = new THREE.Box3().setFromObject(it.mesh);
+  planoSuelo.constant = -b.min.y;
+  const p = puntoEnSuelo(e);
+  if(!p) return;
+  arrastre = {it, dx: it.mesh.position.x - p.x, dz: it.mesh.position.z - p.z};
+  controls.enabled = false;
+  try{ renderer.domElement.setPointerCapture(e.pointerId); }catch(_){}
+});
+
+renderer.domElement.addEventListener('pointermove', e=>{
+  if(!arrastre) return;
+  const p = puntoEnSuelo(e);
+  if(!p) return;
+  const it = arrastre.it;
+  it.mesh.position.x = p.x + arrastre.dx;
+  it.mesh.position.z = p.z + arrastre.dz;
+  it.mesh.updateMatrixWorld(true);
+  posarEnSuelo(it);
+  resolverChoques(it);
+  snapSelected(true);
+  sincronizarAristas(it);
+  showProps(it); updateMeasures();
+});
+
+function soltarArrastre(e){
+  if(!arrastre) return;
+  const it = arrastre.it;
+  arrastre = null;
+  controls.enabled = true;
+  try{ renderer.domElement.releasePointerCapture(e.pointerId); }catch(_){}
+  snapSelected();
+  sincronizarAristas(it);
+  showDims(it); showProps(it); updateMeasures();
+}
+renderer.domElement.addEventListener('pointerup', soltarArrastre);
+renderer.domElement.addEventListener('pointercancel', soltarArrastre);
 renderer.domElement.addEventListener('pointerup', e=>{
   if(e.button!==0) return;
   const d = e.target._dx;
@@ -1269,12 +1362,13 @@ function showColor(it){
   const box = document.getElementById('color');
   if(it.locked){ box.innerHTML = ''; return; }
   box.innerHTML =
-    '<h2 style="margin:12px 0 2px">Color</h2>' +
+    '<details id="detColor"><summary>Color</summary>' +
     '<div class="paleta">' + COLORES.map(([hex,nom])=>
       `<button data-hex="${hex}" style="background:${hex}" title="${nom}"></button>`).join('') + '</div>' +
     '<div class="colorlibre"><input type="color" id="colorLibre" value="#b98f5e">cualquier color</div>' +
     (it.vcol ? `<button class="mini modopint${pintarPorPartes?' activo':''}" id="btnPartes">` +
-       (pintarPorPartes ? '● Pintando una sola pieza' : 'Pintar solo una pieza del mueble') + '</button>' : '');
+       (pintarPorPartes ? '● Pintando una pieza' : 'Pintar una pieza suelta') + '</button>' : '') +
+    '</details>';
 
   box.querySelectorAll('.paleta button').forEach(b=>{
     b.onclick = ()=>{
@@ -1306,25 +1400,21 @@ function showDims(it){
     [['x','Ancho',t.x],['z','Fondo',t.z],['y','Alto',t.y]].map(([eje,txt,v])=>
       `<label>${txt}
          <span class="dimfield">
+           <button data-eje="${eje}" data-d="-1"${dis}>−</button>
            <input type="number" step="0.05" min="0.05" data-eje="${eje}" value="${v.toFixed(2)}"${dis}>
-           <span class="spin">
-             <button data-eje="${eje}" data-d="1"${dis}>▴</button>
-             <button data-eje="${eje}" data-d="-1"${dis}>▾</button>
-           </span>
+           <button data-eje="${eje}" data-d="1"${dis}>+</button>
          </span>
        </label>`
     ).join('') + '</div>' +
     (it.puedePared && !it.locked
-       ? `<div class="row"><button class="mini" id="btnPared">${it.enPared ? '⤓ Apoyarla en horizontal' : '⇪ Colgarla en la pared'}</button></div>`
+       ? `<div class="row"><button class="mini" id="btnPared">${it.enPared ? 'Apoyar en horizontal' : 'Colgar en la pared'}</button></div>`
        : '') +
-    `<div class="hint">${it.locked
-        ? 'Abre el candado para cambiar las medidas'
-        : 'Metros. Las flechas van de 5 en 5 cm; a mano puedes poner cualquier valor'}</div>`;
+    (it.locked ? '<div class="hint">Abre el candado para cambiarlo</div>' : '');
 
   const bp = box.querySelector('#btnPared');
   if(bp) bp.onclick = ()=> colgarEnPared(it, !it.enPared);
 
-  box.querySelectorAll('.spin button').forEach(b=>{
+  box.querySelectorAll('.dimfield button').forEach(b=>{
     b.onclick = ()=> pasoDim(it, b.dataset.eje, +b.dataset.d);
   });
   box.querySelectorAll('input').forEach(inp=>{

@@ -381,6 +381,7 @@
 
   <h2>Muebles</h2>
   <div id="swapAviso" class="hint" style="display:none"></div>
+  <div id="volverPlano" class="hint" style="display:none"></div>
   <div class="seg" style="margin-bottom:7px">
     <button id="ifcMueblesOn" class="on">Con los del plano</button>
     <button id="ifcMueblesOff">Vacío para amueblar</button>
@@ -1038,7 +1039,7 @@ function buildFilters(){
 }
 
 function setVisible(pred, on){
-  for(const it of items) if(pred(it)){
+  for(const it of items) if(pred(it) && !(on && it.sustituido)){
     it.visible = on;
     const oculto = it.ocultoSims && on;
     it.mesh.visible = on && !oculto;
@@ -1626,6 +1627,23 @@ renderer.domElement.addEventListener('dblclick', e=>{
   camera.position.copy(c).add(new THREE.Vector3(r,r*.8,r));
 });
 
+/* los nombres del IFC en cristiano, que es lo que se lee en el panel */
+const NOMBRES_IFC = {
+  FURNISHINGELEMENT:'Mueble del plano', FURNITURE:'Mueble del plano',
+  FLOWTERMINAL:'Sanitario', SANITARYTERMINAL:'Sanitario',
+  WALLSTANDARDCASE:'Muro', WALL:'Muro', CURTAINWALL:'Muro cortina',
+  SLAB:'Forjado', ROOF:'Cubierta', COVERING:'Acabado', CEILING:'Techo',
+  DOOR:'Puerta', WINDOW:'Ventana', COLUMN:'Pilar', BEAM:'Viga',
+  RAILING:'Barandilla', STAIR:'Escalera', STAIRFLIGHT:'Tramo de escalera',
+  SPACE:'Estancia', BUILDINGELEMENTPROXY:'Elemento', MEMBER:'Perfil',
+  PLATE:'Chapa', FLOWSEGMENT:'Conducto', FLOWFITTING:'Accesorio'
+};
+function nombreBonito(it){
+  if(it.entryName) return it.entryName;
+  const c = (it.category || '').replace(/^Mueble · /,'');
+  return NOMBRES_IFC[c.toUpperCase().replace(/ /g,'')] || c;
+}
+
 function select(it, aditivo){
   if(it && (aditivo || modoMulti) && selected && it !== selected){
     // sumar o quitar de la selección sin perder la que ya hay
@@ -1652,9 +1670,9 @@ function select(it, aditivo){
     panelIzq.classList.add('plegado');      // los dos carteles no caben a la vez
     ajustarEncuadre();
   }
-  document.getElementById('selName').textContent = it.category.replace(/^Mueble · /,'');
+  document.getElementById('selName').textContent = nombreBonito(it);
   delBtn.style.display   = it.fromCatalog ? 'flex' : 'none';
-  swapBtn.style.display  = it.fromCatalog ? 'flex' : 'none';
+  swapBtn.style.display  = (it.fromCatalog || (it.expressID && it.isFurniture)) ? 'flex' : 'none';
   multiBtn.style.display = it.isFurniture ? 'flex' : 'none';
   pintarChapa();
   aplicarCandado(it);
@@ -1671,8 +1689,9 @@ function pintarAvisoSwap(){
   document.body.classList.toggle('cambiando', !!sustituyendo);
   if(!sustituyendo){ swapAviso.style.display = 'none'; swapAviso.innerHTML = ''; return; }
   swapAviso.style.display = 'flex';
+  const comoSeLlama = nombreBonito(sustituyendo) || 'este mueble';
   swapAviso.innerHTML = 'Elige el que sustituye a «' +
-    (sustituyendo.entryName || 'este mueble').replace(/[<>]/g,'') + '»<button>cancelar</button>';
+    comoSeLlama.replace(/[<>]/g,'') + '»<button>cancelar</button>';
   swapAviso.querySelector('button').onclick = ()=> cancelarSwap(true);
 }
 function cancelarSwap(avisar){
@@ -1699,19 +1718,38 @@ async function sustituirPor(entry){
   pintarAvisoSwap();
   if(!viejo || !viejo.mesh) return;
 
-  const estado = {
-    p: viejo.mesh.position.toArray(),
-    r: [viejo.mesh.rotation.x, viejo.mesh.rotation.y, viejo.mesh.rotation.z],
-    s: [1,1,1]
-  };
+  const delPlano = !viejo.fromCatalog && !!viejo.expressID;
+  const caja = new THREE.Box3().setFromObject(viejo.mesh);
+  const centro = caja.getCenter(new THREE.Vector3());
+  const tam = caja.getSize(new THREE.Vector3());
+
+  const estado = delPlano
+    // los del IFC no tienen "posición": su sitio es donde está su geometría
+    ? {p:[centro.x, viejo.mesh.position.y, centro.z],
+       r:[0, tam.z > tam.x ? Math.PI/2 : 0, 0], s:[1,1,1]}
+    : {p: viejo.mesh.position.toArray(),
+       r: [viejo.mesh.rotation.x, viejo.mesh.rotation.y, viejo.mesh.rotation.z],
+       s: [1,1,1]};
+
   const colorFijo = viejo.colorFijo, enPared = viejo.enPared, incl = viejo.inclinacion;
   const alto = enPared ? alturaColgado(viejo) : null;
-  const nombreViejo = viejo.entryName || 'el anterior';
+  const nombreViejo = nombreBonito(viejo) || 'el anterior';
 
   const nuevo = await Promise.resolve(place(entry, estado));
   if(!nuevo){ toast('No se pudo poner ' + entry.name); return; }
 
-  borrarItem(viejo);
+  if(delPlano){
+    nuevo.reemplazaA = viejo.expressID;
+    // el del plano se aparta, no se destruye: lo puedes recuperar
+    viejo.sustituido = true;
+    viejo.visible = false;
+    viejo.mesh.visible = false;
+    if(viejo.edges) viejo.edges.visible = false;
+    if(selected === viejo) selected = null;
+    seleccion = seleccion.filter(x=>x !== viejo);
+  }else{
+    borrarItem(viejo);
+  }
 
   if(enPared){
     nuevo.enPared = true;
@@ -1728,6 +1766,7 @@ async function sustituirPor(entry){
   if(colorFijo) pintarItem(nuevo, colorFijo, null);
 
   buildFilters();
+  pintarVolver();
   select(nuevo);
   toast(nombreViejo + ' → ' + entry.name);
 }
@@ -1761,6 +1800,25 @@ function pintarChapa(){
   };
 }
 
+const cajaVolver = document.getElementById('volverPlano');
+function pintarVolver(){
+  const n = items.filter(i=>i.sustituido).length;
+  if(!n){ cajaVolver.style.display = 'none'; cajaVolver.innerHTML = ''; return; }
+  cajaVolver.style.display = 'block';
+  cajaVolver.innerHTML = n + ' mueble(s) del plano apartados. ' +
+    '<button class="mini" id="btnVolver" style="padding:4px 8px;font-size:11px">recuperarlos</button>';
+  cajaVolver.querySelector('#btnVolver').onclick = ()=>{
+    for(const it of items) if(it.sustituido){
+      it.sustituido = false; it.visible = true;
+      it.mesh.visible = true;
+      if(it.edges) it.edges.visible = STYLES[style].edges > .07;
+    }
+    aplicarModoVista();
+    pintarVolver();
+    toast('Vuelven los muebles del plano');
+  };
+}
+
 multiBtn.onclick = ()=>{
   modoMulti = !modoMulti;
   pintarChapa();
@@ -1769,7 +1827,8 @@ multiBtn.onclick = ()=>{
 
 const swapBtn = document.getElementById('swapBtn');
 swapBtn.onclick = ()=>{
-  if(!selected || !selected.fromCatalog) return;
+  if(!selected) return;
+  if(!selected.fromCatalog && !(selected.expressID && selected.isFurniture)) return;
   pedirSustituto(selected);
 };
 
@@ -2521,6 +2580,121 @@ const CATALOG = [
    B(.6,1.9,.65, 0,.95,0, PAL.cromo),
    B(.58,.015,.01, 0,1.25,.331, PAL.gris),
    B(.025,.5,.025, .24,1.55,.34, PAL.metal), B(.025,.3,.025, .24,1.0,.34, PAL.metal)]},
+
+ {room:'Cocina a medida', name:'Fila de cocina', dim:'la pones a tu largo',
+  params:[
+    {k:'largo', label:'Largo', min:1.20, max:6.00, paso:.20, val:2.40, metros:true},
+    {k:'fregadero', label:'Fregadero', ops:['izquierda','centro','derecha','no'], val:'izquierda'},
+    {k:'placa', label:'Placa', ops:['derecha','centro','izquierda','no'], val:'derecha'},
+    {k:'altos', label:'Muebles altos', ops:['sí','no'], val:'sí'}
+  ],
+  build:(p)=>{
+    const L = p.largo, F = .60, H = .86, piezas = [];
+    const sitio = (donde)=> donde === 'izquierda' ? -L/2 + .35
+                        : donde === 'derecha'   ?  L/2 - .35
+                        : 0;
+    // bajos corridos: zócalo retranqueado, cuerpo y encimera de una pieza
+    piezas.push(B(L,.12,.52, 0,.06,-.03, PAL.oscuro));
+    piezas.push(B(L,.70,F,   0,.47,0,    PAL.blanco));
+    piezas.push(B(L+.02,.04,F+.02, 0,.84,0, PAL.gris));
+    // juntas de los módulos, cada 60 cm, con su tirador
+    const n = Math.max(1, Math.round(L/.60));
+    const paso = L/n;
+    for(let i=1;i<n;i++)
+      piezas.push(B(.008,.68,.01, -L/2 + paso*i, .47, F/2+.001, PAL.gris));
+    for(let i=0;i<n;i++){
+      const x = -L/2 + paso*(i+.5);
+      piezas.push(B(Math.min(.32,paso*.55),.016,.016, x,.52,F/2+.012, PAL.metal));
+    }
+    if(p.fregadero !== 'no'){
+      const x = sitio(p.fregadero);
+      piezas.push(B(.50,.03,.40, x,.885,-.02, PAL.metal));
+      piezas.push(B(.46,.10,.36, x,.835,-.02, PAL.cromo));
+      piezas.push(CY(.018,.26, x,1.0,-.20, PAL.cromo));
+      piezas.push(TO(.08,.016, x,1.13,-.14, PAL.cromo, Math.PI/2));
+    }
+    if(p.placa !== 'no'){
+      const x = sitio(p.placa);
+      piezas.push(B(.58,.015,.50, x,.868,0, PAL.oscuro));
+      for(const [dx,dz] of [[-.14,-.12],[.14,-.12],[-.14,.13],[.14,.13]])
+        piezas.push(CY(.075,.012, x+dx,.878,dz, PAL.gris, 18));
+    }
+    if(p.altos === 'sí'){
+      const yA = 1.45, hA = .72, fA = .35;
+      piezas.push(B(L,hA,fA, 0,yA+hA/2,-(F-fA)/2, PAL.blanco));
+      piezas.push(B(L-.02,hA-.02,.012, 0,yA+hA/2, -(F-fA)/2 + fA/2, PAL.crema));
+      for(let i=1;i<n;i++)
+        piezas.push(B(.008,hA,.012, -L/2+paso*i, yA+hA/2, -(F-fA)/2 + fA/2+.002, PAL.gris));
+      for(let i=0;i<n;i++){
+        const x = -L/2 + paso*(i+.5);
+        piezas.push(B(.012,.36,.012, x, yA+.18, -(F-fA)/2 + fA/2+.014, PAL.metal));
+      }
+      if(p.placa !== 'no'){           // campana sobre la placa, en vez de armario
+        const x = sitio(p.placa);
+        piezas.push(B(.62,.14,fA+.08, x,1.58,-(F-fA)/2, PAL.cromo));
+        piezas.push(B(.26,.50,.26, x,1.90,-(F-fA)/2-.04, PAL.cromo));
+      }
+    }
+    return piezas;
+  }},
+
+ {room:'Dormitorio', name:'Cama a medida', dim:'colchón a elegir',
+  params:[
+    {k:'ancho', label:'Ancho',   min:.80, max:2.00, paso:.05, val:1.50, metros:true},
+    {k:'largo', label:'Largo',   min:1.80, max:2.20, paso:.05, val:2.00, metros:true},
+    {k:'cabecero', label:'Cabecero', ops:['tapizado','madera','sin cabecero'], val:'tapizado'},
+    {k:'mesillas', label:'Mesillas',  ops:['no','las dos','izquierda','derecha'], val:'no'}
+  ],
+  build:(p)=>{
+    const A = p.ancho, L = p.largo, piezas = [];
+    piezas.push(B(A+.08,.30,L+.06, 0,.18,0, PAL.maderaOsc));          // canapé
+    piezas.push(RB(A,.22,L, 0,.44,0, PAL.crema, .05));                 // colchón
+    piezas.push(RB(A-.06,.06,L*.42, 0,.56,L*.22, PAL.blanco, .05));    // edredón doblado
+    for(const sx of (A > 1.1 ? [-1,1] : [0]))
+      piezas.push(RB(Math.min(.60,A*.42),.10,.38, sx*A*.24,.60,-L/2+.30, PAL.blanco, .06));
+    if(p.cabecero === 'tapizado')
+      piezas.push(RB(A+.08,.70,.12, 0,.75,-L/2-.06, PAL.tela, .07));
+    else if(p.cabecero === 'madera')
+      piezas.push(B(A+.08,.60,.06, 0,.70,-L/2-.03, PAL.madera));
+    const lados = p.mesillas === 'las dos' ? [-1,1]
+                : p.mesillas === 'izquierda' ? [-1]
+                : p.mesillas === 'derecha' ? [1] : [];
+    for(const sx of lados){
+      const x = sx*(A/2 + .26);
+      piezas.push(B(.45,.42,.40, x,.26,-L/2+.22, PAL.madera));
+      piezas.push(B(.42,.015,.012, x,.36,-L/2+.22+.20, PAL.metal));
+      piezas.push(...legs(.45,.40,.08,PAL.maderaOsc,.045).map(g=>(g.translate(x,0,-L/2+.22),g)));
+    }
+    return piezas;
+  }},
+
+ {room:'Dormitorio', name:'Armario a medida', dim:'el que te quepa',
+  params:[
+    {k:'ancho', label:'Ancho', min:.60, max:3.20, paso:.10, val:1.80, metros:true},
+    {k:'fondo', label:'Fondo', min:.50, max:.75, paso:.05, val:.60, metros:true},
+    {k:'alto',  label:'Alto',  min:1.80, max:2.70, paso:.05, val:2.30, metros:true},
+    {k:'puertas', label:'Puertas', ops:['abatibles','correderas'], val:'abatibles'}
+  ],
+  build:(p)=>{
+    const A = p.ancho, F = p.fondo, H = p.alto, piezas = [];
+    piezas.push(B(A,H,F, 0,H/2,0, PAL.blanco));
+    const n = Math.max(2, Math.round(A/.60));
+    const paso = A/n;
+    if(p.puertas === 'correderas'){
+      piezas.push(B(A/2+.01,H-.08,.02, -A/4,H/2, F/2+.015, PAL.crema));
+      piezas.push(B(A/2+.01,H-.08,.02,  A/4,H/2, F/2+.035, PAL.madera));
+      piezas.push(B(.015,H-.30,.015, -.02,H/2, F/2+.05, PAL.metal));
+      piezas.push(B(.015,H-.30,.015,  .02,H/2, F/2+.05, PAL.metal));
+    }else{
+      for(let i=0;i<n;i++){
+        const x = -A/2 + paso*(i+.5);
+        piezas.push(B(paso-.012,H-.06,.018, x,H/2, F/2+.012, PAL.crema));
+        piezas.push(B(.014,.30,.014, x + paso*.36, H*.52, F/2+.03, PAL.metal));
+      }
+    }
+    piezas.push(B(A-.04,.10,F-.04, 0,.05,0, PAL.oscuro));
+    return piezas;
+  }},
 
  {room:'Genéricos · estíralos', name:'Bloque', dim:'1,00 × 1,00', build:()=>[
    B(1,1,1, 0,.5,0, PAL.crema)]},

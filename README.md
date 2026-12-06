@@ -8,6 +8,13 @@ Visor web de modelos BIM. Carga un **IFC** exportado desde Revit directamente en
 ## Qué hace
 
 - **Carga IFC** en el navegador con `web-ifc` (WASM). Conserva categorías, niveles y propiedades.
+- **Modo muros bajos** (como Los Sims): los muros se recortan a 15 cm y los techos se esconden,
+  mientras muebles, suelos y escaleras se ven enteros. Interruptor sí/no y altura ajustable.
+- **Catálogo de muebles** paramétricos, incluidos genéricos (bloque, panel, tablero, cajón, cilindro)
+  pensados para estirarlos hasta la pieza que necesites.
+- **Medidas editables**: ancho, fondo y alto del elemento seleccionado, en metros.
+- **Candado** por elemento: lo que viene del IFC nace fijo; ábrelo para mover o estirar.
+- **Diseños guardados** en el navegador, con exportar/importar a JSON.
 - **Estilos de vista**: maqueta suave, realista, blanco, rayos X, cómic.
 - **Colorear por** categoría IFC, nivel, material o uniforme.
 - **Filtros** por categoría y por planta, y corte en altura.

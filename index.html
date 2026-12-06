@@ -69,6 +69,46 @@
     background:#fff;color:var(--ink);font:inherit;font-size:12px;cursor:pointer
   }
   #modelSel:hover{border-color:var(--accent)}
+  details{margin-top:12px;border-top:1px solid var(--line);padding-top:8px}
+  details summary{
+    cursor:pointer;font-size:11px;text-transform:uppercase;letter-spacing:.8px;
+    color:var(--ink-soft);list-style:none;display:flex;align-items:center;gap:6px;padding:3px 0
+  }
+  details summary::-webkit-details-marker{display:none}
+  details summary::before{content:'▸';font-size:10px;transition:.15s}
+  details[open] summary::before{transform:rotate(90deg)}
+  details summary:hover{color:var(--accent)}
+  .hint{font-size:11px;color:var(--ink-soft);margin-top:3px}
+  .row{display:flex;gap:5px;margin-top:5px}
+  .row input[type=text]{
+    flex:1;min-width:0;padding:6px 8px;border:1px solid var(--line);border-radius:9px;
+    background:#fff;color:var(--ink);font:inherit;font-size:12px
+  }
+  .row button, .mini{
+    padding:6px 10px;border:1px solid var(--line);border-radius:9px;background:#fff;
+    color:var(--ink);font:inherit;font-size:12px;cursor:pointer
+  }
+  .row button:hover,.mini:hover{border-color:var(--accent);color:var(--accent)}
+  .saved{display:flex;align-items:center;gap:6px;padding:4px 0;font-size:12px}
+  .saved span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .saved button{border:none;background:none;cursor:pointer;color:var(--ink-soft);font-size:12px;padding:2px 4px}
+  .saved button:hover{color:var(--accent)}
+  .selhead{display:flex;align-items:center;gap:8px}
+  .selhead h1{flex:1;margin:0}
+  #lockBtn{
+    border:1px solid var(--line);background:#fff;border-radius:9px;cursor:pointer;
+    font-size:14px;line-height:1;padding:5px 8px
+  }
+  #lockBtn.open{border-color:var(--accent);background:#eef5ff}
+  .dimgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:10px 0 4px}
+  .dimgrid label{display:flex;flex-direction:column;gap:3px;font-size:10.5px;
+    text-transform:uppercase;letter-spacing:.5px;color:var(--ink-soft);padding:0}
+  .dimgrid input{
+    width:100%;padding:6px 7px;border:1px solid var(--line);border-radius:8px;
+    background:#fff;color:var(--ink);font:inherit;font-size:13px;text-align:right
+  }
+  .dimgrid input:focus{outline:none;border-color:var(--accent)}
+  .dimgrid input:disabled{background:#f3f4f7;color:var(--ink-soft)}
 
   /* etiquetas 3D */
   .tag{
@@ -92,6 +132,7 @@
 
   <h2>Catálogo</h2>
   <div id="catalog"></div>
+  <details id="fuentes"><summary>¿De dónde saco más muebles?</summary>
   <div class="links" id="sources" style="margin-top:8px">
     Más muebles en glTF (CC0):
     <a href="https://kaylousberg.itch.io/furniture-bits" target="_blank" rel="noopener">KayKit</a> ·
@@ -102,40 +143,78 @@
     <a href="https://www.arcat.com/search/furniture/bim" target="_blank" rel="noopener">ARCAT</a> ·
     <a href="https://business.bimobject.com/solutions/how-it-works" target="_blank" rel="noopener">BIMobject</a>
   </div>
+  </details>
 
-  <h2>Estilo de vista</h2>
+  <h2>Ver el interior</h2>
+  <div class="seg">
+    <button id="simsOn" class="on">Muros bajos</button>
+    <button id="simsOff">Edificio entero</button>
+  </div>
+  <div class="hint" id="simsTxt">los muros se quedan en 15 cm; muebles y suelos se ven enteros</div>
+
+  <h2>Aspecto</h2>
   <div class="seg" id="styles"></div>
 
-  <h2>Colorear por</h2>
-  <div class="seg" id="colorby"></div>
-
-  <h2>Medición</h2>
-  <label><input type="checkbox" id="optDims" checked> Cotas del elemento</label>
-  <label><input type="checkbox" id="optDist" checked> Distancias a muros</label>
-  <label><input type="checkbox" id="optArea"> Áreas de zonas</label>
-  <label><input type="checkbox" id="optSnap" checked> Imán a muros (10 cm)</label>
-
-  <h2>Corte en altura</h2>
-  <input type="range" id="clip" min="0" max="1" step="0.005" value="1">
-
-  <h2>Categorías</h2>
-  <div id="cats"></div>
-
-  <h2>Niveles</h2>
-  <div id="levels"></div>
-
-  <h2>Controles</h2>
-  <div class="kbd">
-    <b>Clic</b> seleccionar · <b>Doble clic</b> encuadrar<br>
-    <b>Rueda</b> zoom hacia el ratón · <b>Botón dcho.</b> paneo<br>
-    <b>G</b> mover · <b>R</b> girar · <b>Esc</b> soltar<br>
-    <b>H</b> ocultar · <b>Alt+H</b> mostrar todo · <b>Supr</b> borrar mueble
+  <h2>Mis diseños</h2>
+  <div class="row">
+    <input type="text" id="designName" placeholder="Nombre del diseño">
+    <button id="designSave">Guardar</button>
   </div>
+  <div id="designList"></div>
+
+  <details>
+    <summary>Opciones avanzadas</summary>
+
+    <h2>Colorear por</h2>
+    <div class="seg" id="colorby"></div>
+
+    <h2>Medición</h2>
+    <label><input type="checkbox" id="optDims" checked> Cotas del elemento</label>
+    <label><input type="checkbox" id="optDist" checked> Distancias a muros</label>
+    <label><input type="checkbox" id="optArea"> Áreas de zonas</label>
+    <label><input type="checkbox" id="optSnap" checked> Imán a muros (10 cm)</label>
+
+    <h2>Altura de los muros bajos</h2>
+    <div class="row">
+      <input type="number" id="simsAlt" min="0.05" max="2" step="0.05" value="0.15"
+             style="flex:1;padding:6px 8px;border:1px solid var(--line);border-radius:9px;font:inherit;font-size:12px">
+      <span class="hint" style="align-self:center">m</span>
+    </div>
+
+    <h2>Corte libre en altura</h2>
+    <input type="range" id="clip" min="0" max="1" step="0.005" value="1">
+    <div class="hint" id="clipTxt">—</div>
+
+    <h2>Categorías</h2>
+    <div id="cats"></div>
+
+    <h2>Niveles</h2>
+    <div id="levels"></div>
+
+    <h2>Diseños: copia de seguridad</h2>
+    <div class="row">
+      <button class="mini" id="designExport">Exportar</button>
+      <button class="mini" id="designImport">Importar</button>
+      <input type="file" id="designFile" accept=".json" hidden>
+    </div>
+
+    <h2>Atajos de teclado</h2>
+    <div class="kbd">
+      <b>Clic</b> seleccionar · <b>Doble clic</b> encuadrar<br>
+      <b>Rueda</b> zoom hacia el ratón · <b>Botón dcho.</b> paneo<br>
+      <b>G</b> mover · <b>R</b> girar · <b>Esc</b> soltar<br>
+      <b>H</b> ocultar · <b>Alt+H</b> mostrar todo · <b>Supr</b> borrar mueble
+    </div>
+  </details>
 </div>
 
 <div class="panel" id="right">
-  <h1 id="selName">Elemento</h1>
-  <div id="props"></div>
+  <div class="selhead">
+    <h1 id="selName">Elemento</h1>
+    <button id="lockBtn" title="Permitir mover este elemento">🔒</button>
+  </div>
+  <div id="dims"></div>
+  <details id="tech"><summary>Datos técnicos</summary><div id="props"></div></details>
 </div>
 
 <div id="toast"></div>
@@ -289,7 +368,7 @@ function applyLook(){
     m.transparent = m.opacity < 1;
     m.depthWrite = m.opacity > .9;
     m.needsUpdate = true;
-    if(it.edges){ it.edges.visible = st.edges > .07 && it.mesh.visible; it.edges.material.opacity = st.edges; }
+    if(it.edges){ it.edges.visible = st.edges > .07 && it.mesh.visible && !it.ocultoSims; it.edges.material.opacity = st.edges; }
   }
   if(selected) highlight(selected, true);
 }
@@ -388,6 +467,8 @@ async function loadIFC(file){
           expressID, category,
           baseColor:new THREE.Color(col.x,col.y,col.z),
           baseOpacity: col.w ?? 1,
+          isFurniture: /furnishing|furniture|sanitary/i.test(category),
+          locked: true,
           ifc:{mid, api}
         });
         g.delete();
@@ -462,7 +543,7 @@ async function loadFurniture(file){
       geo.scale(k,k,k);
       geo.computeBoundingBox();
       const col = o.material?.color ? o.material.color.clone() : new THREE.Color('#c9b79c');
-      const it = addItem(geo, {category:'Mueble · '+name, baseColor:col, baseOpacity:1, isFurniture:true});
+      const it = addItem(geo, {category:'Mueble · '+name, baseColor:col, baseOpacity:1, isFurniture:true, locked:false});
       it.level = 0; it.levelName = 'Mobiliario';
       n++;
     });
@@ -482,9 +563,10 @@ async function loadFurniture(file){
 }
 
 function addItem(geo, meta){
+  const planos = meta.isFurniture ? [] : [clipPlane];
   const mat = new THREE.MeshStandardMaterial({
     color:0xffffff, roughness:.68, metalness:0, side:THREE.DoubleSide,
-    clippingPlanes:[clipPlane], clipShadows:true
+    clippingPlanes:planos, clipShadows:true
   });
   if(meta.vcol) mat.vertexColors = true;
   const mesh = new THREE.Mesh(geo, mat);
@@ -492,10 +574,10 @@ function addItem(geo, meta){
   model.add(mesh);
   const edges = new THREE.LineSegments(
     new THREE.EdgesGeometry(geo, 35),
-    new THREE.LineBasicMaterial({color:0x33405a, transparent:true, opacity:.16, clippingPlanes:[clipPlane]})
+    new THREE.LineBasicMaterial({color:0x33405a, transparent:true, opacity:.16, clippingPlanes:planos})
   );
   model.add(edges);
-  const it = {mesh, edges, level:0, visible:true, ...meta};
+  const it = {mesh, edges, level:0, visible:true, locked:true, ...meta};
   mesh.userData.item = it;
   items.push(it);
   return it;
@@ -549,7 +631,9 @@ function finishModel(name){
 
   buildFilters();
   applyLook();
-  document.getElementById('clip').value = 1; updateClip();
+  document.getElementById('clip').value = 1;
+  updateClip();
+  modoSims(murosBajos);
   updateAreas();
   window.__viewer = {items, model, camera, controls, get bbox(){return bbox;}};
   toast(name + ' · ' + items.length + ' piezas');
@@ -585,17 +669,75 @@ function buildFilters(){
 
 function setVisible(pred, on){
   for(const it of items) if(pred(it)){
-    it.visible = on; it.mesh.visible = on;
-    if(it.edges) it.edges.visible = on && STYLES[style].edges > .07;
+    it.visible = on;
+    const oculto = it.ocultoSims && on;
+    it.mesh.visible = on && !oculto;
+    if(it.edges) it.edges.visible = on && !oculto && STYLES[style].edges > .07;
   }
   updateAreas();
 }
+
+/* ---------- modo Sims: los muros se quedan a ras, lo demás se ve entero ---------- */
+let murosBajos = true;
+let altMuros = .15;
+
+const esMuro  = c => /wall|curtain|railing|parapet/i.test(c);
+const esHueco = c => /door|window/i.test(c);
+const esTecho = c => /roof|ceiling|covering/i.test(c);
+
+function aplicarMurosBajos(){
+  for(const it of items){
+    if(it.isFurniture) continue;
+    const m = it.mesh.material, e = it.edges?.material;
+    if(murosBajos && esTecho(it.category)){
+      if(it.visible){ it.mesh.visible = false; if(it.edges) it.edges.visible = false; it.ocultoSims = true; }
+      continue;
+    }
+    if(it.ocultoSims){                       // devolver los techos que escondió el modo
+      it.ocultoSims = false;
+      it.mesh.visible = it.visible;
+      if(it.edges) it.edges.visible = it.visible && STYLES[style].edges > .07;
+    }
+    const recorta = murosBajos && (esMuro(it.category) || esHueco(it.category));
+    if(recorta){
+      const b = new THREE.Box3().setFromObject(it.mesh);
+      it.planoSims = it.planoSims || new THREE.Plane(new THREE.Vector3(0,-1,0), 0);
+      it.planoSims.constant = b.min.y + altMuros;
+      const planos = [clipPlane, it.planoSims];
+      if(m.clippingPlanes?.length !== 2){ m.clippingPlanes = planos; m.needsUpdate = true; }
+      else m.clippingPlanes = planos;
+      if(e){ if(e.clippingPlanes?.length !== 2){ e.clippingPlanes = planos; e.needsUpdate = true; } else e.clippingPlanes = planos; }
+    }else if(m.clippingPlanes?.length === 2){
+      m.clippingPlanes = [clipPlane]; m.needsUpdate = true;
+      if(e){ e.clippingPlanes = [clipPlane]; e.needsUpdate = true; }
+    }
+  }
+}
+
+function modoSims(on){
+  murosBajos = on;
+  document.getElementById('simsOn').className = on ? 'on' : '';
+  document.getElementById('simsOff').className = on ? '' : 'on';
+  document.getElementById('simsTxt').textContent = on
+    ? 'los muros se quedan en ' + Math.round(altMuros*100) + ' cm; muebles y suelos se ven enteros'
+    : 'se ve el edificio completo, con techos';
+  aplicarMurosBajos();
+}
+document.getElementById('simsOn').onclick  = ()=> modoSims(true);
+document.getElementById('simsOff').onclick = ()=> modoSims(false);
+document.getElementById('simsAlt').oninput = e=>{
+  const v = parseFloat(e.target.value);
+  if(v > 0.01){ altMuros = v; modoSims(murosBajos); }
+};
 
 document.getElementById('clip').oninput = updateClip;
 function updateClip(){
   if(!items.length) return;
   const t = +document.getElementById('clip').value;
   clipPlane.constant = THREE.MathUtils.lerp(bbox.min.y, bbox.max.y + .5, t);
+  const h = clipPlane.constant - bbox.min.y;
+  document.getElementById('clipTxt').textContent =
+    t >= .999 ? 'sin corte: se ve el edificio entero' : 'corte a ' + h.toFixed(2).replace('.',',') + ' m del suelo';
 }
 
 /* ============================================== cotas y distancias */
@@ -738,10 +880,77 @@ function select(it){
   const panel = document.getElementById('right');
   if(!it){ gizmo.detach(); panel.style.display='none'; clearGroup(measure); return; }
   highlight(it,true);
-  gizmo.attach(it.mesh);
   panel.style.display='block';
-  document.getElementById('selName').textContent = it.category;
-  showProps(it); updateMeasures();
+  document.getElementById('selName').textContent = it.category.replace(/^Mueble · /,'');
+  aplicarCandado(it);
+  showDims(it); showProps(it); updateMeasures();
+}
+
+const lockBtn = document.getElementById('lockBtn');
+function aplicarCandado(it){
+  if(it.locked){
+    gizmo.detach();
+    lockBtn.textContent = '🔒';
+    lockBtn.classList.remove('open');
+    lockBtn.title = 'Bloqueado: pulsa para poder moverlo';
+  }else{
+    gizmo.attach(it.mesh);
+    gizmo.showY = !it.isFurniture;      // los muebles se posan solos en el suelo
+    lockBtn.textContent = '🔓';
+    lockBtn.classList.add('open');
+    lockBtn.title = 'Desbloqueado: pulsa para fijarlo';
+  }
+}
+lockBtn.onclick = ()=>{
+  if(!selected) return;
+  selected.locked = !selected.locked;
+  aplicarCandado(selected);
+  showDims(selected);
+  toast(selected.locked ? 'Elemento fijado' : 'Ya puedes moverlo y estirarlo');
+};
+
+/* ---- medidas editables: estirar el elemento escribiendo o con las flechas ---- */
+function tamLocal(it){
+  const b = it.mesh.geometry.boundingBox, e = it.mesh.scale;
+  return new THREE.Vector3((b.max.x-b.min.x)*e.x, (b.max.y-b.min.y)*e.y, (b.max.z-b.min.z)*e.z);
+}
+function estirar(it, eje, valor){
+  const b = it.mesh.geometry.boundingBox;
+  const base = {x:b.max.x-b.min.x, y:b.max.y-b.min.y, z:b.max.z-b.min.z}[eje];
+  if(!(valor > 0.01) || !(base > 1e-6)) return;
+  const antes = new THREE.Box3().setFromObject(it.mesh);
+  const cA = antes.getCenter(new THREE.Vector3());
+  it.mesh.scale[eje] = valor / base;
+  it.mesh.updateMatrixWorld(true);
+  const ahora = new THREE.Box3().setFromObject(it.mesh);
+  const cB = ahora.getCenter(new THREE.Vector3());
+  it.mesh.position.x += cA.x - cB.x;          // crece hacia los lados
+  it.mesh.position.z += cA.z - cB.z;
+  it.mesh.position.y += antes.min.y - ahora.min.y;   // y hacia arriba, apoyado
+  it.mesh.updateMatrixWorld(true);
+  sincronizarAristas(it);
+  showDims(it); showProps(it); updateMeasures();
+}
+
+function showDims(it){
+  const box = document.getElementById('dims');
+  const t = tamLocal(it);
+  const dis = it.locked ? ' disabled' : '';
+  box.innerHTML =
+    '<div class="dimgrid">' +
+    [['x','Ancho',t.x],['z','Fondo',t.z],['y','Alto',t.y]].map(([eje,txt,v])=>
+      `<label>${txt}<input type="number" step="0.05" min="0.02" data-eje="${eje}" value="${v.toFixed(2)}"${dis}></label>`
+    ).join('') + '</div>' +
+    `<div class="hint">${it.locked ? 'Abre el candado para cambiar las medidas' : 'Metros. Usa las flechas ↑↓ del teclado para estirar'}</div>`;
+  box.querySelectorAll('input').forEach(inp=>{
+    inp.oninput = ()=>{ const v = parseFloat(inp.value); if(v>0.01) estirarSinRedibujar(it, inp.dataset.eje, v); };
+    inp.onchange = ()=> showDims(it);
+  });
+}
+function estirarSinRedibujar(it, eje, v){
+  const foco = document.activeElement;
+  estirar(it, eje, v);
+  if(foco && foco.isConnected) foco.focus();
 }
 
 function showProps(it){
@@ -758,9 +967,8 @@ function showProps(it){
       }
     }catch(_){}
   }
-  rows.push(['Ancho × Fondo', sz.x.toFixed(2)+' × '+sz.z.toFixed(2)+' m']);
-  rows.push(['Alto', sz.y.toFixed(2)+' m']);
   rows.push(['Huella', (sz.x*sz.z).toFixed(2)+' m²']);
+  rows.push(['Volumen', (sz.x*sz.y*sz.z).toFixed(2)+' m³']);
   const p = it.mesh.position;
   rows.push(['Desplazado', [p.x,p.y,p.z].map(n=>n.toFixed(2)).join(' , ')]);
   box.innerHTML = '<table>'+rows.map(([k,v])=>
@@ -769,21 +977,27 @@ function showProps(it){
 
 gizmo.addEventListener('objectChange', ()=>{
   if(!selected) return;
-  selected.edges?.position.copy(selected.mesh.position);
-  selected.edges?.rotation.copy(selected.mesh.rotation);
-  showProps(selected); updateMeasures();
+  if(selected.isFurniture && gizmo.mode !== 'scale') posarEnSuelo(selected);
+  sincronizarAristas(selected);
+  showDims(selected); showProps(selected); updateMeasures();
 });
-gizmo.addEventListener('mouseUp', ()=>{ snapSelected(); if(selected){ showProps(selected); updateMeasures(); } });
+gizmo.addEventListener('mouseUp', ()=>{
+  if(!selected) return;
+  if(gizmo.mode === 'scale' && selected.isFurniture) posarEnSuelo(selected);
+  snapSelected();
+  sincronizarAristas(selected);
+  showDims(selected); showProps(selected); updateMeasures();
+});
 
 addEventListener('keydown', e=>{
   const k = e.key.toLowerCase();
+  if(e.target && /input|textarea/i.test(e.target.tagName)) return;
   if(k==='g') gizmo.setMode('translate');
   if(k==='r') gizmo.setMode('rotate');
+  if(k==='s') gizmo.setMode('scale');
   if(k==='escape') select(null);
-  if(k==='delete' && selected?.isFurniture){
-    const it = selected; select(null);
-    model.remove(it.mesh, it.edges);
-    items.splice(items.indexOf(it),1);
+  if((k==='delete' || k==='supr') && selected?.fromCatalog){
+    borrarItem(selected);
     buildFilters();
   }
   if(k==='h' && e.altKey){
@@ -904,6 +1118,17 @@ const CATALOG = [
  {room:'Cocina y baño', name:'Inodoro', dim:'0,38 × 0,65', build:()=>[
    B(.36,.4,.5, 0,.2,.05, PAL.blanco), CY(.18,.12, 0,.42,.08, PAL.blanco),
    B(.38,.55,.18, 0,.5,-.24, PAL.blanco)]},
+
+ {room:'Genéricos · estíralos', name:'Bloque', dim:'1,00 × 1,00', build:()=>[
+   B(1,1,1, 0,.5,0, PAL.crema)]},
+ {room:'Genéricos · estíralos', name:'Panel', dim:'1,00 × 0,10', build:()=>[
+   B(1,2,.1, 0,1,0, PAL.blanco)]},
+ {room:'Genéricos · estíralos', name:'Tablero', dim:'1,20 × 0,60', build:()=>[
+   B(1.2,.05,.6, 0,.75,0, PAL.madera)]},
+ {room:'Genéricos · estíralos', name:'Cajón', dim:'0,60 × 0,60', build:()=>[
+   B(.6,.4,.6, 0,.2,0, PAL.tela)]},
+ {room:'Genéricos · estíralos', name:'Cilindro', dim:'Ø0,60', build:()=>[
+   CY(.3,1, 0,.5,0, PAL.metal, 24)]},
 ];
 
 function buildPiece(entry){
@@ -915,29 +1140,81 @@ function buildPiece(entry){
   return geo;
 }
 
-function floorUnder(x,z,fromY){
+function floorUnder(x,z,fromY,excluir){
   if(bbox.isEmpty()) return 0;
   const from = new THREE.Vector3(x, (fromY ?? bbox.max.y) + .25, z);
   raycaster.set(from, new THREE.Vector3(0,-1,0));
   raycaster.far = Infinity;
-  const hit = raycaster.intersectObjects(items.filter(i=>i.mesh.visible).map(i=>i.mesh), false)[0];
+  const metas = items.filter(i=>i.mesh.visible && i !== excluir).map(i=>i.mesh);
+  const hit = raycaster.intersectObjects(metas, false)[0];
   return hit ? hit.point.y : bbox.min.y;
 }
 
-function place(entry){
-  const geo = buildPiece(entry);
+/* dónde dejar un mueble nuevo: centro del forjado visible más grande por debajo del corte */
+function puntoDeApoyo(){
+  let best = null;
+  for(const it of items){
+    if(!it.mesh.visible || !/slab|floor|forjado|losa/i.test(it.category)) continue;
+    const b = new THREE.Box3().setFromObject(it.mesh);
+    if(b.max.y > clipPlane.constant + .05) continue;
+    const a = (b.max.x-b.min.x) * (b.max.z-b.min.z);
+    if(!best || a > best.a) best = {a, b};
+  }
+  if(best){
+    const c = best.b.getCenter(new THREE.Vector3());
+    return new THREE.Vector3(c.x, best.b.max.y, c.z);
+  }
   const t = controls.target;
-  const y = floorUnder(t.x, t.z, t.y);
+  return new THREE.Vector3(t.x, floorUnder(t.x, t.z, t.y), t.z);
+}
+
+/* posa una pieza sobre lo que tenga debajo, sin tocar su posición en planta */
+function posarEnSuelo(it){
+  const b = new THREE.Box3().setFromObject(it.mesh);
+  const c = b.getCenter(new THREE.Vector3());
+  const y = floorUnder(c.x, c.z, b.min.y + 1.2, it);
+  it.mesh.position.y += y - b.min.y + .002;
+  it.edges?.position.copy(it.mesh.position);
+}
+
+function place(entry, estado){
+  const geo = buildPiece(entry);
   const it = addItem(geo, {
     category:'Mueble · '+entry.name,
     baseColor:new THREE.Color(PAL.madera), baseOpacity:1,
-    isFurniture:true, vcol:true
+    isFurniture:true, vcol:true, locked:false,
+    fromCatalog:true, entryName:entry.name
   });
   it.level = 0; it.levelName = entry.room;
-  it.mesh.position.set(t.x, y + .002, t.z);
+
+  if(estado){
+    it.mesh.position.fromArray(estado.p);
+    it.mesh.rotation.set(estado.r[0], estado.r[1], estado.r[2]);
+    it.mesh.scale.fromArray(estado.s || [1,1,1]);
+  }else{
+    const ap = puntoDeApoyo();
+    it.mesh.position.set(ap.x, ap.y + .002, ap.z);
+  }
+  it.mesh.updateMatrixWorld(true);
+  sincronizarAristas(it);
+  buildFilters(); applyLook();
+  if(estado) return it;
+
+  select(it);
+  // asegura que se vea: lleva el punto de mira al mueble sin cambiar el ángulo
+  const centro = new THREE.Box3().setFromObject(it.mesh).getCenter(new THREE.Vector3());
+  const off = camera.position.clone().sub(controls.target);
+  controls.target.copy(centro);
+  camera.position.copy(centro).add(off);
+  toast(entry.name + ' · arrástralo con la flecha, R gira, S estira');
+  return it;
+}
+
+function sincronizarAristas(it){
+  if(!it.edges) return;
   it.edges.position.copy(it.mesh.position);
-  buildFilters(); applyLook(); select(it);
-  toast(entry.name + ' colocado · G mover, R girar, Supr borrar');
+  it.edges.rotation.copy(it.mesh.rotation);
+  it.edges.scale.copy(it.mesh.scale);
 }
 
 function buildCatalogUI(){
@@ -957,6 +1234,104 @@ function buildCatalogUI(){
     grid.appendChild(b);
   }
 }
+
+/* ============================================== diseños guardados */
+const DKEY = 'visorbim.disenos.v1';
+const UNO = new THREE.Vector3(1,1,1);
+
+const leerDisenos = ()=>{ try{ return JSON.parse(localStorage.getItem(DKEY) || '{}'); }catch(_){ return {}; } };
+const escribirDisenos = d => { try{ localStorage.setItem(DKEY, JSON.stringify(d)); }catch(e){ toast('No se pudo guardar: '+e.message); } };
+
+function borrarItem(it){
+  if(selected === it) select(null);
+  model.remove(it.mesh);
+  if(it.edges) model.remove(it.edges);
+  it.mesh.geometry.dispose(); it.mesh.material.dispose();
+  it.edges?.geometry.dispose();
+  const i = items.indexOf(it); if(i >= 0) items.splice(i, 1);
+}
+
+function estadoActual(){
+  const tr = it => ({
+    p: it.mesh.position.toArray().map(n=>+n.toFixed(4)),
+    r: [it.mesh.rotation.x, it.mesh.rotation.y, it.mesh.rotation.z].map(n=>+n.toFixed(4)),
+    s: it.mesh.scale.toArray().map(n=>+n.toFixed(4))
+  });
+  const tocado = it => it.mesh.position.lengthSq() > 1e-8
+    || it.mesh.scale.distanceToSquared(UNO) > 1e-8
+    || Math.abs(it.mesh.rotation.y) > 1e-5;
+  return {
+    fecha: new Date().toISOString(),
+    modelo: (document.getElementById('modelSel') || {}).value || '',
+    corte: +document.getElementById('clip').value,
+    muebles: items.filter(i=>i.fromCatalog).map(i=>Object.assign({e:i.entryName}, tr(i))),
+    ifc: items.filter(i=>i.expressID && tocado(i)).map(i=>Object.assign({id:i.expressID}, tr(i)))
+  };
+}
+
+function aplicarDiseno(d){
+  for(const it of items.filter(i=>i.fromCatalog)) borrarItem(it);
+  let perdidos = 0;
+  for(const m of (d.muebles || [])){
+    const entry = CATALOG.find(c=>c.name === m.e);
+    if(entry) place(entry, m); else perdidos++;
+  }
+  const porId = new Map(items.filter(i=>i.expressID).map(i=>[i.expressID, i]));
+  for(const o of (d.ifc || [])){
+    const it = porId.get(o.id); if(!it) continue;
+    it.mesh.position.fromArray(o.p);
+    it.mesh.rotation.set(o.r[0], o.r[1], o.r[2]);
+    it.mesh.scale.fromArray(o.s);
+    it.mesh.updateMatrixWorld(true);
+    sincronizarAristas(it);
+  }
+  if(d.corte != null){ document.getElementById('clip').value = d.corte; updateClip(); }
+  buildFilters(); applyLook(); select(null);
+  if(perdidos) toast(perdidos + ' pieza(s) del diseño no están en el catálogo');
+}
+
+function pintarDisenos(){
+  const box = document.getElementById('designList');
+  const d = leerDisenos();
+  const nombres = Object.keys(d).sort();
+  box.innerHTML = nombres.length ? '' : '<div class="hint">Aún no has guardado ninguno</div>';
+  for(const n of nombres){
+    const fila = document.createElement('div'); fila.className = 'saved';
+    const t = document.createElement('span'); t.textContent = n;
+    const abrir = document.createElement('button'); abrir.textContent = 'abrir'; abrir.title = 'Cargar este diseño';
+    abrir.onclick = ()=>{ aplicarDiseno(leerDisenos()[n]); toast('Diseño «' + n + '» cargado'); };
+    const quitar = document.createElement('button'); quitar.textContent = '✕'; quitar.title = 'Borrar';
+    quitar.onclick = ()=>{ const dd = leerDisenos(); delete dd[n]; escribirDisenos(dd); pintarDisenos(); };
+    fila.append(t, abrir, quitar);
+    box.appendChild(fila);
+  }
+}
+
+document.getElementById('designSave').onclick = ()=>{
+  const inp = document.getElementById('designName');
+  const n = (inp.value || '').trim() || ('Diseño ' + (Object.keys(leerDisenos()).length + 1));
+  const d = leerDisenos(); d[n] = estadoActual(); escribirDisenos(d);
+  inp.value = ''; pintarDisenos();
+  toast('Guardado como «' + n + '»');
+};
+document.getElementById('designExport').onclick = ()=>{
+  const blob = new Blob([JSON.stringify(leerDisenos(), null, 2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'disenos-visor-bim.json';
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 5000);
+};
+document.getElementById('designImport').onclick = ()=> document.getElementById('designFile').click();
+document.getElementById('designFile').onchange = async e=>{
+  const f = e.target.files[0]; if(!f) return;
+  try{
+    const extra = JSON.parse(await f.text());
+    escribirDisenos(Object.assign(leerDisenos(), extra));
+    pintarDisenos(); toast('Diseños importados');
+  }catch(err){ toast('El archivo no vale: ' + err.message); }
+};
+pintarDisenos();
 
 /* ============================================== demo */
 function demo(){

@@ -64,6 +64,11 @@
   .links{font-size:11px;line-height:1.7;color:var(--ink-soft)}
   .links a{color:var(--accent);text-decoration:none}
   .links a:hover{text-decoration:underline}
+  #modelSel{
+    width:100%;margin-top:7px;padding:7px 8px;border:1px solid var(--line);border-radius:9px;
+    background:#fff;color:var(--ink);font:inherit;font-size:12px;cursor:pointer
+  }
+  #modelSel:hover{border-color:var(--accent)}
 
   /* etiquetas 3D */
   .tag{
@@ -83,6 +88,7 @@
   <h1>Visor BIM · prototipo</h1>
   <div class="drop" id="drop">Arrastra aquí un <b>.ifc</b><br>o un mueble <b>.glb / .gltf</b></div>
   <input type="file" id="file" accept=".ifc,.glb,.gltf" hidden>
+  <select id="modelSel"><option>cargando…</option></select>
 
   <h2>Catálogo</h2>
   <div id="catalog"></div>
@@ -297,6 +303,8 @@ addEventListener('dragover', e=>e.preventDefault());
 addEventListener('drop', e=>{ e.preventDefault(); const f=e.dataTransfer.files[0]; if(f) route(f); });
 
 function route(file){
+  const sel = document.getElementById('modelSel');
+  if(sel && file.name.toLowerCase().endsWith('.ifc')) sel.selectedIndex = -1;
   const n = file.name.toLowerCase();
   if(n.endsWith('.ifc')) loadIFC(file);
   else if(n.endsWith('.glb')||n.endsWith('.gltf')) loadFurniture(file);
@@ -983,18 +991,44 @@ function demo(){
   window.__storeys = st;
   finishModel('Modelo de demostración');
 }
-demo();
 buildCatalogUI();
 
-// por defecto abre el modelo del repo; ?ifc=otro.ifc lo cambia, ?ifc=no lo salta
-const qParam = new URLSearchParams(location.search).get('ifc');
-const qIfc = qParam === null ? 'modelo/Moradilla.ifc' : (qParam === 'no' ? '' : qParam);
-if(qIfc){
-  fetch(qIfc)
-    .then(r=>{ if(!r.ok) throw new Error(r.status); return r.blob(); })
-    .then(b=>loadIFC(new File([b], qIfc.split('/').pop())))
-    .catch(e=>toast('No se pudo descargar '+qIfc+': '+e.message));
+/* modelos del repositorio: modelo/modelos.json manda; ?ifc=ruta lo pisa, ?ifc=no lo salta */
+async function loadUrl(url, label){
+  if(!url) return;
+  toast('Descargando ' + (label || url) + ' …');
+  try{
+    const r = await fetch(url, {cache:'no-cache'});
+    if(!r.ok) throw new Error('HTTP ' + r.status);
+    const b = await r.blob();
+    await loadIFC(new File([b], (label || url.split('/').pop()) + (url.endsWith('.ifc') ? '' : '.ifc')));
+  }catch(e){
+    toast('No se pudo cargar ' + url + ': ' + e.message);
+    if(!items.length) demo();
+  }
 }
+
+const selModel = document.getElementById('modelSel');
+const qParam = new URLSearchParams(location.search).get('ifc');
+
+(async ()=>{
+  let lista = [];
+  try{
+    const r = await fetch('modelo/modelos.json', {cache:'no-cache'});
+    if(r.ok) lista = await r.json();
+  }catch(_){}
+  selModel.innerHTML = '<option value="">— maqueta de prueba —</option>' +
+    lista.map(m=>`<option value="modelo/${m.archivo}">${m.nombre}</option>`).join('');
+  selModel.onchange = ()=>{
+    if(selModel.value) loadUrl(selModel.value, selModel.selectedOptions[0].textContent);
+    else location.href = location.pathname + '?ifc=no';
+  };
+  if(qParam === 'no'){ demo(); return; }
+  const url = qParam || (lista[0] ? 'modelo/' + lista[0].archivo : '');
+  if(!url){ demo(); return; }
+  selModel.value = url;
+  loadUrl(url, selModel.value === url && selModel.selectedIndex > 0 ? selModel.selectedOptions[0].textContent : null);
+})();
 
 /* ============================================== loop */
 addEventListener('resize', ()=>{

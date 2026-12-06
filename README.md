@@ -17,11 +17,21 @@ Visor web de modelos BIM. Carga un **IFC** exportado desde Revit directamente en
   carga de muebles propios en `.glb` / `.gltf`.
 - **Mover y girar** elementos con gizmo, con imán a muros a menos de 10 cm.
 
-## Modelo de ejemplo
+## Cambiar el modelo
 
-Al abrir la web se carga `modelo/Moradilla.ifc` (vivienda exportada desde Revit 2026, IFC2X3).
-Para abrir otro: `?ifc=ruta/al/modelo.ifc`. Para arrancar vacío con la maqueta de prueba: `?ifc=no`.
-También puedes arrastrar cualquier `.ifc` sobre la ventana; se lee en tu navegador, no se sube a ningún sitio.
+Desde PowerShell, en la carpeta del repo:
+
+```powershell
+.\cambiar-modelo.ps1 "C:uta\MiCasa.ifc"
+```
+
+Copia el IFC a `modelo/`, actualiza `modelo/modelos.json`, hace commit y publica.
+Opciones: `-Nombre "Como se ve en el desplegable"`, `-Anadir` para tener varios modelos
+en el selector, `-SinPublicar` para no tocar GitHub.
+
+El primero de `modelos.json` es el que se abre al entrar. El desplegable del panel permite
+cambiar entre ellos. `?ifc=ruta.ifc` abre uno cualquiera y `?ifc=no` arranca con la maqueta
+de prueba. Arrastrar un `.ifc` sobre la ventana sigue funcionando: se lee en tu navegador.
 
 ## Uso
 

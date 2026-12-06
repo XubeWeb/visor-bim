@@ -736,6 +736,9 @@ async function loadIFC(file){
       const type = typeName(api, mid, expressID);
       const category = String(type).replace(/^IFC/i,'').replace(/_/g,' ');
 
+      // un elemento del IFC puede traer varias geometrías (una por material):
+      // se fusionan en una sola pieza para que el sofá sea un sofá, no dos trozos
+      const partes = [], colores = [];
       for(let i=0;i<geoms.size();i++){
         const pg = geoms.get(i);
         const g  = api.GetGeometry(mid, pg.geometryExpressID);
@@ -754,16 +757,41 @@ async function loadIFC(file){
         geo.applyMatrix4(tmp);
         geo.computeBoundingBox();
         const col = pg.color;
-        addItem(geo, {
-          expressID, category,
-          baseColor:new THREE.Color(col.x,col.y,col.z),
-          baseOpacity: col.w ?? 1,
-          isFurniture: /furnishing|furniture|sanitary/i.test(category),
-          locked: true,
-          ifc:{mid, api}
-        });
+        partes.push(geo);
+        colores.push({c:new THREE.Color(col.x,col.y,col.z), o: col.w ?? 1});
         g.delete();
       }
+      if(!partes.length) return;
+
+      let geoFinal = partes[0], rangos = null, vcol = false;
+      if(partes.length > 1){
+        let off = 0;
+        rangos = [];
+        for(let i=0;i<partes.length;i++){
+          paint(partes[i], colores[i].c);
+          const n = partes[i].attributes.position.count;
+          rangos.push([off, off + n]); off += n;
+        }
+        const fusion = mergeGeometries(partes, false);
+        if(fusion){
+          partes.forEach(g=>g.dispose());
+          fusion.computeBoundingBox();
+          geoFinal = fusion; vcol = true;
+        }else{
+          // si no se dejan fusionar, mejor la mayor que ninguna
+          geoFinal = partes.reduce((a,b)=>
+            a.attributes.position.count >= b.attributes.position.count ? a : b);
+          rangos = null;
+        }
+      }
+      addItem(geoFinal, {
+        expressID, category,
+        baseColor: colores[0].c,
+        baseOpacity: colores[0].o,
+        isFurniture: /furnishing|furniture|sanitary/i.test(category),
+        locked: true, vcol, rangos,
+        ifc:{mid, api}
+      });
     });
 
     // ¿qué eje es la vertical? Los forjados y techos son chapas planas:

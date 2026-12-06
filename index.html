@@ -2549,10 +2549,39 @@ const CATALOG = [
 
  {room:'Cocina a medida', name:'Bajo 1 cajón', dim:'0,60 × 0,58', build:()=>[
    ...bajoCocina(.6), ...tirador(.6,.30,.52)]},
+ {room:'Cocina a medida', name:'Bajo 2 cajones', dim:'0,60 × 0,58', build:()=>[
+   ...bajoCocina(.6),
+   B(.54,.015,.01, 0,.47,.291, PAL.gris),
+   ...tirador(.6,.30,.30), ...tirador(.6,.30,.64)]},
  {room:'Cocina a medida', name:'Bajo 3 cajones', dim:'0,60 × 0,58', build:()=>[
    ...bajoCocina(.6),
    ...[0,1,2].map(i=>B(.54,.015,.01, 0,.30+i*.22,.291, PAL.gris)),
    ...[0,1,2].flatMap(i=>tirador(.6,.30,.30+i*.22))]},
+ {room:'Cocina a medida', name:'Bajo 4 cajones', dim:'0,60 × 0,58', build:()=>[
+   ...bajoCocina(.6),
+   ...[0,1,2].map(i=>B(.54,.015,.01, 0,.30+i*.17,.291, PAL.gris)),
+   ...[0,1,2,3].flatMap(i=>tirador(.6,.30,.245+i*.17))]},
+ {room:'Cocina a medida', name:'Bajo a medida', dim:'el que necesites',
+  params:[
+    {k:'ancho', label:'Ancho', min:.30, max:1.20, paso:.10, val:.60, metros:true},
+    {k:'frente', label:'Frente', ops:['1 cajón','2 cajones','3 cajones','4 cajones','puerta','2 puertas'], val:'2 cajones'}
+  ],
+  build:(p)=>{
+    const A = p.ancho, piezas = [...bajoCocina(A)];
+    const m = /^(\d) caj/.exec(p.frente);
+    if(m){
+      const n = +m[1], alto = .70/n;
+      for(let i=1;i<n;i++) piezas.push(B(A-.06,.015,.01, 0,.12+alto*i,.291, PAL.gris));
+      for(let i=0;i<n;i++) piezas.push(...tirador(A,.30,.12+alto*(i+.5)));
+    }else if(p.frente === 'puerta'){
+      piezas.push(B(.012,.50,.012, A/2-.07,.52,.30, PAL.metal));
+    }else{
+      piezas.push(B(.006,.68,.012, 0,.47,.293, PAL.gris));
+      piezas.push(B(.012,.50,.012, -.06,.52,.30, PAL.metal));
+      piezas.push(B(.012,.50,.012,  .06,.52,.30, PAL.metal));
+    }
+    return piezas;
+  }},
  {room:'Cocina a medida', name:'Bajo puerta', dim:'0,60 × 0,58', build:()=>[
    ...bajoCocina(.6), B(.012,.5,.012, .22,.52,.30, PAL.metal)]},
  {room:'Cocina a medida', name:'Bajo 2 puertas', dim:'0,90 × 0,58', build:()=>[

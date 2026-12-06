@@ -197,6 +197,21 @@
   .cat-grid button:active{background:#f1f2f4}
   .cat-grid small{color:var(--tinta3);font-size:11px;font-variant-numeric:tabular-nums}
   .room{margin:13px 0 3px;font-size:11px;font-weight:600;color:var(--tinta2)}
+  details.grupo{margin-top:4px;border-top:none}
+  details.grupo > summary{
+    font-size:12.5px;color:var(--tinta);font-weight:500;padding:8px 0;
+    border-bottom:1px solid var(--line)
+  }
+  details.grupo[open] > summary{border-bottom:none}
+  details.grupo .count{margin-left:auto;margin-right:8px}
+  details.grupo > summary::after{margin-left:0}
+  details.grupo > .cat-grid{padding-bottom:9px}
+  /* lo secundario queda un escalon por dentro */
+  #otras > details{
+    border-top:none;border-left:1px solid var(--line);margin-left:2px;padding-left:11px
+  }
+  #otras > details > summary{font-size:12px}
+  #otras > summary{font-weight:600;color:var(--tinta)}
 
   .links{font-size:12px;line-height:1.9;color:var(--tinta2)}
   .links a{color:var(--tinta);text-decoration:none;font-weight:500;
@@ -342,79 +357,83 @@
   </div>
   <div id="designList"></div>
 
-  <details>
-    <summary>Cambiar de modelo</summary>
-    <div class="drop" id="drop" style="margin-top:8px">Arrastra aquí un <b>.ifc</b><br>o un mueble <b>.glb / .gltf</b></div>
-    <input type="file" id="file" accept=".ifc,.glb,.gltf" hidden>
-    <select id="modelSel"><option>cargando…</option></select>
+  <details id="otras">
+    <summary>Otras opciones</summary>
+    <details>
+      <summary>Cambiar de modelo</summary>
+      <div class="drop" id="drop" style="margin-top:8px">Arrastra aquí un <b>.ifc</b><br>o un mueble <b>.glb / .gltf</b></div>
+      <input type="file" id="file" accept=".ifc,.glb,.gltf" hidden>
+      <select id="modelSel"><option>cargando…</option></select>
+    </details>
+
+    <details>
+      <summary>Más muebles para descargar</summary>
+      <div class="links" id="sources" style="margin-top:8px">
+        En glTF, gratis y libres (CC0):
+        <a href="https://kaylousberg.itch.io/furniture-bits" target="_blank" rel="noopener">KayKit</a> ·
+        <a href="https://kenney.nl/assets" target="_blank" rel="noopener">Kenney</a> ·
+        <a href="https://opengameart.org/content/furniture-low-poly" target="_blank" rel="noopener">OpenGameArt</a> ·
+        <a href="https://sketchfab.com/search?features=downloadable&licenses=7c23a1ba438d4306920229c12afcb5f9&type=models" target="_blank" rel="noopener">Sketchfab CC0</a><br>
+        De fabricante (RFA/IFC/GLB):
+        <a href="https://www.arcat.com/search/furniture/bim" target="_blank" rel="noopener">ARCAT</a> ·
+        <a href="https://business.bimobject.com/solutions/how-it-works" target="_blank" rel="noopener">BIMobject</a>
+      </div>
+    </details>
+
+    <details>
+      <summary>Opciones avanzadas</summary>
+
+      <h2>Aspecto</h2>
+      <div class="seg" id="styles"></div>
+
+      <h2>Cámara</h2>
+      <label><input type="checkbox" id="optNivel"> Mantener la altura de la vista al orbitar</label>
+      <label><input type="checkbox" id="optGiroLibre"> Girar muebles sin saltos de 45°</label>
+
+      <h2>Colorear por</h2>
+      <div class="seg" id="colorby"></div>
+
+      <h2>Cotas</h2>
+      <label><input type="checkbox" id="optDims"> Cotas del elemento sobre la escena</label>
+      <label><input type="checkbox" id="optDist" checked> Distancias a los muros</label>
+      <label><input type="checkbox" id="optArea"> Medidas de las estancias</label>
+      <label><input type="checkbox" id="optSnap" checked> Imán a los muros (10 cm)</label>
+
+      <h2>Altura de los muros bajos</h2>
+      <div class="row">
+        <input type="number" id="simsAlt" min="0.05" max="3" step="0.05" value="0.2"
+               style="flex:1;padding:6px 8px;border:1px solid var(--line);border-radius:9px;font:inherit;font-size:12px">
+        <span class="hint" style="align-self:center">m</span>
+      </div>
+
+      <h2>Corte libre en altura</h2>
+      <input type="range" id="clip" min="0" max="1" step="0.005" value="1">
+      <div class="hint" id="clipTxt">—</div>
+
+      <h2>Qué se ve</h2>
+      <div id="cats"></div>
+
+      <h2>Plantas</h2>
+      <div id="levels"></div>
+
+      <h2>Diseños: copia de seguridad</h2>
+      <div class="row">
+        <button class="mini" id="designExport">Exportar</button>
+        <button class="mini" id="designImport">Importar</button>
+        <input type="file" id="designFile" accept=".json" hidden>
+      </div>
+
+      <h2>Atajos de teclado</h2>
+      <div class="kbd">
+        <b>Clic</b> seleccionar · <b>Doble clic</b> encuadrar<br>
+        <b>,</b> y <b>.</b> giran la vista 45° · <b>Q</b> y <b>E</b> giran el mueble<br>
+        <b>Mayús</b> mientras giras: ángulo libre<br>
+        <b>G</b> mover · <b>R</b> girar · <b>S</b> estirar · <b>Esc</b> soltar<br>
+        <b>H</b> ocultar · <b>Alt+H</b> mostrar todo · <b>Supr</b> borrar mueble
+      </div>
+    </details>
   </details>
 
-  <details>
-    <summary>Más muebles para descargar</summary>
-    <div class="links" id="sources" style="margin-top:8px">
-      En glTF, gratis y libres (CC0):
-      <a href="https://kaylousberg.itch.io/furniture-bits" target="_blank" rel="noopener">KayKit</a> ·
-      <a href="https://kenney.nl/assets" target="_blank" rel="noopener">Kenney</a> ·
-      <a href="https://opengameart.org/content/furniture-low-poly" target="_blank" rel="noopener">OpenGameArt</a> ·
-      <a href="https://sketchfab.com/search?features=downloadable&licenses=7c23a1ba438d4306920229c12afcb5f9&type=models" target="_blank" rel="noopener">Sketchfab CC0</a><br>
-      De fabricante (RFA/IFC/GLB):
-      <a href="https://www.arcat.com/search/furniture/bim" target="_blank" rel="noopener">ARCAT</a> ·
-      <a href="https://business.bimobject.com/solutions/how-it-works" target="_blank" rel="noopener">BIMobject</a>
-    </div>
-  </details>
-
-  <details>
-    <summary>Opciones avanzadas</summary>
-
-    <h2>Aspecto</h2>
-    <div class="seg" id="styles"></div>
-
-    <h2>Cámara</h2>
-    <label><input type="checkbox" id="optNivel"> Mantener la altura de la vista al orbitar</label>
-    <label><input type="checkbox" id="optGiroLibre"> Girar muebles sin saltos de 45°</label>
-
-    <h2>Colorear por</h2>
-    <div class="seg" id="colorby"></div>
-
-    <h2>Cotas</h2>
-    <label><input type="checkbox" id="optDims"> Cotas del elemento sobre la escena</label>
-    <label><input type="checkbox" id="optDist" checked> Distancias a los muros</label>
-    <label><input type="checkbox" id="optArea"> Medidas de las estancias</label>
-    <label><input type="checkbox" id="optSnap" checked> Imán a los muros (10 cm)</label>
-
-    <h2>Altura de los muros bajos</h2>
-    <div class="row">
-      <input type="number" id="simsAlt" min="0.1" max="3" step="0.05" value="1"
-             style="flex:1;padding:6px 8px;border:1px solid var(--line);border-radius:9px;font:inherit;font-size:12px">
-      <span class="hint" style="align-self:center">m</span>
-    </div>
-
-    <h2>Corte libre en altura</h2>
-    <input type="range" id="clip" min="0" max="1" step="0.005" value="1">
-    <div class="hint" id="clipTxt">—</div>
-
-    <h2>Qué se ve</h2>
-    <div id="cats"></div>
-
-    <h2>Plantas</h2>
-    <div id="levels"></div>
-
-    <h2>Diseños: copia de seguridad</h2>
-    <div class="row">
-      <button class="mini" id="designExport">Exportar</button>
-      <button class="mini" id="designImport">Importar</button>
-      <input type="file" id="designFile" accept=".json" hidden>
-    </div>
-
-    <h2>Atajos de teclado</h2>
-    <div class="kbd">
-      <b>Clic</b> seleccionar · <b>Doble clic</b> encuadrar<br>
-      <b>,</b> y <b>.</b> giran la vista 45° · <b>Q</b> y <b>E</b> giran el mueble<br>
-      <b>Mayús</b> mientras giras: ángulo libre<br>
-      <b>G</b> mover · <b>R</b> girar · <b>S</b> estirar · <b>Esc</b> soltar<br>
-      <b>H</b> ocultar · <b>Alt+H</b> mostrar todo · <b>Supr</b> borrar mueble
-    </div>
-  </details>
   </div>
 </div>
 
@@ -850,6 +869,10 @@ function addItem(geo, meta){
   return it;
 }
 
+function olvidarCacheSims(){
+  centroCasa = null; azSims = null;
+  for(const it of items){ it.simsN = null; it.simsBase = undefined; }
+}
 function assignLevels(storeys){
   const v = new THREE.Vector3();
   for(const it of items){
@@ -896,6 +919,7 @@ function finishModel(name){
   // las zonas (IfcSpace) estorban: fuera por defecto
   setVisible(it=>/space|zone/i.test(it.category), false);
 
+  olvidarCacheSims();
   buildFilters();
   applyLook();
   document.getElementById('clip').value = 1;
@@ -949,7 +973,7 @@ function setVisible(pred, on){
 
 /* ---------- vista tipo Sims: sin techo y, si quieres, con los muros a media altura ---------- */
 let modoVista = 'bajos';          // bajos | enteros | todo
-let altMuros = 1.0;
+let altMuros = 0.2;
 
 const esMuro  = c => /wall|curtain|parapet/i.test(c);
 const esHueco = c => /door|window/i.test(c);
@@ -975,9 +999,40 @@ function sueloDe(y){
   return r;
 }
 
+/* ---------------- muros al estilo de Los Sims ----------------
+   Los que te dan la espalda (su cara de fuera mira a la camara) se agachan,
+   para que veas dentro. Los del fondo se quedan enteros, con sus ventanas.
+   Al orbitar, unos bajan y otros crecen. */
+let centroCasa = null;
+function calcularCentroCasa(){
+  const b = new THREE.Box3();
+  for(const it of items) if(!it.isFurniture && (esMuro(it.category) || /slab|floor/i.test(it.category)))
+    b.expandByObject(it.mesh);
+  centroCasa = b.isEmpty() ? new THREE.Vector3() : b.getCenter(new THREE.Vector3());
+  centroCasa.y = 0;
+}
+/* cara exterior de la pieza: la normal horizontal que se aleja del centro de la casa */
+function caraExterior(it){
+  if(it.simsN) return it.simsN;
+  if(!centroCasa) calcularCentroCasa();
+  const bb = new THREE.Box3().setFromObject(it.mesh);
+  const sz = bb.getSize(new THREE.Vector3());
+  const n = (sz.x <= sz.z) ? new THREE.Vector3(1,0,0) : new THREE.Vector3(0,0,1);
+  const c = bb.getCenter(new THREE.Vector3()); c.y = 0;
+  if(c.sub(centroCasa).dot(n) < 0) n.negate();
+  it.simsBase = bb.min.y;
+  it.simsN = n;
+  return n;
+}
+function dirCamara(){
+  const d = new THREE.Vector3().subVectors(controls.target, camera.position);
+  d.y = 0;
+  return d.lengthSq() < 1e-6 ? new THREE.Vector3(0,0,-1) : d.normalize();
+}
 function aplicarModoVista(){
   const sinTecho = modoVista !== 'todo';
   const recortar = modoVista === 'bajos';
+  const mirada = recortar ? dirCamara() : null;
   for(const it of items){
     if(it.isFurniture) continue;
     const m = it.mesh.material, e = it.edges?.material;
@@ -993,11 +1048,14 @@ function aplicarModoVista(){
       if(it.edges) it.edges.visible = it.visible && STYLES[style].edges > .07;
     }
 
-    const recorta = recortar && (esMuro(it.category) || esHueco(it.category));
+    let recorta = recortar && (esMuro(it.category) || esHueco(it.category));
     if(recorta){
-      const b = new THREE.Box3().setFromObject(it.mesh);
+      // de espaldas a la camara: se agacha. De frente (es el fondo): se queda entero
+      recorta = caraExterior(it).dot(mirada) < -0.18;
+    }
+    if(recorta){
       it.planoSims = it.planoSims || new THREE.Plane(new THREE.Vector3(0,-1,0), 0);
-      it.planoSims.constant = sueloDe(b.min.y) + altMuros;
+      it.planoSims.constant = sueloDe(it.simsBase) + altMuros;
       const planos = [clipPlane, it.planoSims];
       if(m.clippingPlanes?.length !== 2){ m.clippingPlanes = planos; m.needsUpdate = true; }
       else m.clippingPlanes = planos;
@@ -1017,7 +1075,7 @@ function modoSims(modo){
   for(const [id,val] of [['modoBajos','bajos'],['modoEnteros','enteros'],['modoTodo','todo']])
     document.getElementById(id).className = (val === modo) ? 'on' : '';
   document.getElementById('simsTxt').textContent =
-    modo === 'bajos'   ? 'muros cortados a ' + altMuros.toFixed(2).replace('.',',') + ' m, sin techos' :
+    modo === 'bajos'   ? 'los muros de delante se agachan a ' + Math.round(altMuros*100) + ' cm; los del fondo, enteros' :
     modo === 'enteros' ? 'muros completos, sin techos: como mirar la casa desde arriba' :
                          'el edificio completo, techos incluidos';
   aplicarModoVista();
@@ -1027,7 +1085,7 @@ document.getElementById('modoEnteros').onclick = ()=> modoSims('enteros');
 document.getElementById('modoTodo').onclick    = ()=> modoSims('todo');
 document.getElementById('simsAlt').oninput = e=>{
   const v = parseFloat(e.target.value);
-  if(v > 0.05){ altMuros = v; modoSims('bajos'); }
+  if(v >= 0.05){ altMuros = v; modoSims('bajos'); }
 };
 
 const panelIzq = document.getElementById('left');
@@ -2118,15 +2176,18 @@ function buildCatalogUI(){
     grupos.get(e.room).push(e);
   }
   for(const [room, piezas] of grupos){
-    const h = document.createElement('div'); h.className='room'; h.textContent = room;
-    box.appendChild(h);
-    const grid = document.createElement('div'); grid.className='cat-grid'; box.appendChild(grid);
+    const d = document.createElement('details'); d.className = 'grupo';
+    const sum = document.createElement('summary');
+    sum.innerHTML = room + '<span class="count">' + piezas.length + '</span>';
+    d.appendChild(sum);
+    const grid = document.createElement('div'); grid.className='cat-grid'; d.appendChild(grid);
     for(const e of piezas){
       const b = document.createElement('button');
       b.innerHTML = e.name + '<small>' + e.dim + ' m</small>';
       b.onclick = ()=>place(e);
       grid.appendChild(b);
     }
+    box.appendChild(d);
   }
 }
 
@@ -2270,17 +2331,25 @@ function demo(){
 buildCatalogUI();
 
 /* modelos del repositorio: modelo/modelos.json manda; ?ifc=ruta lo pisa, ?ifc=no lo salta */
-async function loadUrl(url, label){
-  if(!url) return;
-  toast('Descargando ' + (label || url) + ' …');
+/* el modelo de la casa manda: si falla, se reintenta y se avisa, nunca se cuela la maqueta */
+async function loadUrl(url, label, intento = 1){
+  if(!url) return false;
+  toast('Abriendo ' + (label || url) + ' …');
   try{
-    const r = await fetch(url, {cache:'no-cache'});
+    const r = await fetch(url);
     if(!r.ok) throw new Error('HTTP ' + r.status);
     const b = await r.blob();
+    if(b.size < 1024) throw new Error('el archivo llega vacío');
     await loadIFC(new File([b], (label || url.split('/').pop()) + (url.endsWith('.ifc') ? '' : '.ifc')));
+    return true;
   }catch(e){
-    toast('No se pudo cargar ' + url + ': ' + e.message);
-    if(!items.length) demo();
+    if(intento < 3){
+      toast('Reintentando (' + intento + ')…');
+      await new Promise(r=>setTimeout(r, 900 * intento));
+      return loadUrl(url, label, intento + 1);
+    }
+    toast('No se pudo abrir ' + (label || url) + ': ' + e.message + '. Recarga la página.');
+    return false;
   }
 }
 
@@ -2293,17 +2362,20 @@ const qParam = new URLSearchParams(location.search).get('ifc');
     const r = await fetch('modelo/modelos.json', {cache:'no-cache'});
     if(r.ok) lista = JSON.parse((await r.text()).replace(/^﻿/, ''));
   }catch(_){}
-  selModel.innerHTML = '<option value="">— maqueta de prueba —</option>' +
-    lista.map(m=>`<option value="modelo/${m.archivo}">${m.nombre}</option>`).join('');
+  selModel.innerHTML =
+    lista.map(m=>`<option value="modelo/${m.archivo}">${m.nombre}</option>`).join('') +
+    '<option value="">maqueta de prueba</option>';
   selModel.onchange = ()=>{
     if(selModel.value) loadUrl(selModel.value, selModel.selectedOptions[0].textContent);
     else location.href = location.pathname + '?ifc=no';
   };
   if(qParam === 'no'){ demo(); return; }
   const url = qParam || (lista[0] ? 'modelo/' + lista[0].archivo : '');
-  if(!url){ demo(); return; }
+  if(!url){ demo(); return; }                 // solo sin ningun modelo publicado
   selModel.value = url;
-  loadUrl(url, selModel.value === url && selModel.selectedIndex > 0 ? selModel.selectedOptions[0].textContent : null);
+  const nombre = (selModel.selectedIndex >= 0 && selModel.value === url)
+    ? selModel.selectedOptions[0].textContent : null;
+  await loadUrl(url, nombre);
 })();
 
 /* ============================================== loop */
@@ -2313,9 +2385,20 @@ addEventListener('resize', ()=>{
   labelRenderer.setSize(innerWidth,innerHeight);
   ajustarEncuadre();
 });
+let azSims = null;
+function vigilarGiroSims(){
+  if(modoVista !== 'bajos' || !items.length) return;
+  const d = dirCamara();
+  const az = Math.atan2(d.x, d.z);
+  if(azSims === null || Math.abs(Math.atan2(Math.sin(az-azSims), Math.cos(az-azSims))) > 0.04){
+    azSims = az;
+    aplicarModoVista();
+  }
+}
 (function tick(){
   animarVista();
   controls.update();
+  vigilarGiroSims();
   renderer.render(scene,camera);
   labelRenderer.render(scene,camera);
   requestAnimationFrame(tick);

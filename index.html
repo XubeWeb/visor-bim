@@ -1017,7 +1017,24 @@ document.getElementById('simsAlt').oninput = e=>{
 
 const panelIzq = document.getElementById('left');
 if(innerWidth <= 820) panelIzq.classList.add('plegado');
-document.getElementById('leftHead').onclick = ()=> panelIzq.classList.toggle('plegado');
+addEventListener('load', ()=> setTimeout(()=>{ if(typeof ajustarEncuadre === 'function') ajustarEncuadre(); }, 300));
+/* el panel de abajo tapa media pantalla: subimos el encuadre para no perder la casa de vista */
+let encuadreActual = 0;
+function ajustarEncuadre(){
+  const tapado = (innerWidth <= 820 && !panelIzq.classList.contains('plegado'))
+    ? Math.min(panelIzq.getBoundingClientRect().height, innerHeight * .6)
+    : 0;
+  encuadreActual = tapado;
+  if(tapado > 4) camera.setViewOffset(innerWidth, innerHeight, 0, tapado/2, innerWidth, innerHeight);
+  else camera.clearViewOffset();
+}
+document.getElementById('leftHead').onclick = ()=>{
+  panelIzq.classList.toggle('plegado');
+  // la hoja tarda un poco en abrirse: encuadramos cuando ya tiene su altura
+  ajustarEncuadre();
+  setTimeout(ajustarEncuadre, 60);
+  setTimeout(ajustarEncuadre, 260);
+};
 document.querySelectorAll('#barra button').forEach(b=>{
   b.onclick = ()=>({
     left: ()=>moverVista(-PASO,0), right: ()=>moverVista(PASO,0),
@@ -2278,6 +2295,7 @@ addEventListener('resize', ()=>{
   camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
   renderer.setSize(innerWidth,innerHeight);
   labelRenderer.setSize(innerWidth,innerHeight);
+  ajustarEncuadre();
 });
 (function tick(){
   animarVista();

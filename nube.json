@@ -1,0 +1,5 @@
+{
+  "_ayuda": "Pega aqui los dos datos de tu proyecto de Supabase (Project Settings > API). Mientras ponga PEGA_AQUI, los disenos se guardan solo en cada navegador.",
+  "url": "https://TU-PROYECTO.supabase.co",
+  "clave": "PEGA_AQUI_LA_CLAVE_ANON_PUBLIC"
+}

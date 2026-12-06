@@ -269,10 +269,12 @@
     #right .selhead{gap:5px}
     #right .mini,#right #lockBtn{padding:5px 7px;font-size:11.5px}
     #right .ico{width:14px;height:14px}
-    #right .dimgrid{gap:4px;margin:7px 0 0}
-    #right .dimgrid label{font-size:9.5px;gap:2px}
-    #right .dimgrid input{padding:5px 1px;font-size:11.5px;border-radius:6px}
-    #right .dimfield button{width:15px;font-size:11px;border-radius:5px}
+    #right{width:min(224px, 64vw)}
+    #right .dimgrid{gap:3px;margin:7px 0 0}
+    #right .dimgrid label{font-size:9px;gap:2px;letter-spacing:0}
+    #right .dimfield{gap:1px}
+    #right .dimgrid input{padding:5px 0;font-size:11px;border-radius:6px;letter-spacing:-.03em}
+    #right .dimfield button{width:14px;font-size:10px;border-radius:5px}
     #right details summary{padding:7px 0;font-size:11.5px}
     #right h2{font-size:10px;margin:9px 0 5px}
     #right .paleta{gap:3px}
@@ -443,6 +445,9 @@
     <button id="rotL" class="mini" title="Girar 45° a la izquierda"><svg class="ico" viewBox="0 0 24 24"><path d="M4.4 11.4a7.7 7.7 0 1 1 1.7 7"/><polyline points="2.3 6.6 4.4 11.6 9.4 9.5"/></svg></button>
     <button id="rotR" class="mini" title="Girar 45° a la derecha"><svg class="ico flip" viewBox="0 0 24 24"><path d="M4.4 11.4a7.7 7.7 0 1 1 1.7 7"/><polyline points="2.3 6.6 4.4 11.6 9.4 9.5"/></svg></button>
     <button id="lockBtn" title="Permitir mover este elemento">🔒</button>
+    <button id="delBtn" class="mini" title="Quitar este mueble" style="display:none">
+      <svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16M10 7V5h4v2M6 7l1 13h10l1-13"/></svg>
+    </button>
   </div>
   <div id="dims"></div>
   <div id="color"></div>
@@ -870,7 +875,7 @@ function addItem(geo, meta){
 }
 
 function olvidarCacheSims(){
-  centroCasa = null; azSims = null;
+  suelosSims = null; azSims = null;
   for(const it of items){ it.simsN = null; it.simsBase = undefined; }
 }
 function assignLevels(storeys){
@@ -1003,26 +1008,42 @@ function sueloDe(y){
    Los que te dan la espalda (su cara de fuera mira a la camara) se agachan,
    para que veas dentro. Los del fondo se quedan enteros, con sus ventanas.
    Al orbitar, unos bajan y otros crecen. */
-let centroCasa = null;
-function calcularCentroCasa(){
-  const b = new THREE.Box3();
-  for(const it of items) if(!it.isFurniture && (esMuro(it.category) || /slab|floor/i.test(it.category)))
-    b.expandByObject(it.mesh);
-  centroCasa = b.isEmpty() ? new THREE.Vector3() : b.getCenter(new THREE.Vector3());
-  centroCasa.y = 0;
+let suelosSims = null;
+function mallasDeSuelo(){
+  if(!suelosSims) suelosSims = items
+    .filter(i=>!i.isFurniture && /slab|floor/i.test(i.category) && i.mesh)
+    .map(i=>i.mesh);
+  return suelosSims;
 }
-/* cara exterior de la pieza: la normal horizontal que se aleja del centro de la casa */
-function caraExterior(it){
-  if(it.simsN) return it.simsN;
-  if(!centroCasa) calcularCentroCasa();
+/* datos del muro que no cambian: su eje, su centro y su grosor */
+function datosSims(it){
+  if(it.simsN) return it;
   const bb = new THREE.Box3().setFromObject(it.mesh);
   const sz = bb.getSize(new THREE.Vector3());
-  const n = (sz.x <= sz.z) ? new THREE.Vector3(1,0,0) : new THREE.Vector3(0,0,1);
-  const c = bb.getCenter(new THREE.Vector3()); c.y = 0;
-  if(c.sub(centroCasa).dot(n) < 0) n.negate();
+  it.simsN = (sz.x <= sz.z) ? new THREE.Vector3(1,0,0) : new THREE.Vector3(0,0,1);
+  it.simsGrosor = Math.min(sz.x, sz.z);
+  it.simsCentro = bb.getCenter(new THREE.Vector3());
   it.simsBase = bb.min.y;
-  it.simsN = n;
-  return n;
+  return it;
+}
+/* ¿detrás de este muro, visto desde donde estoy, hay habitación?
+   Si la hay, el muro me tapa y se agacha. Si no, es la fachada del fondo y se queda entero. */
+const rayoSuelo = new THREE.Raycaster();
+function tapaLaVista(it, mirada){
+  datosSims(it);
+  const n = it.simsN;
+  const haciaElFondo = n.dot(mirada) >= 0 ? n : n.clone().negate();
+  const suelo = sueloDe(it.simsBase);
+  const suelos = mallasDeSuelo();
+  if(!suelos.length) return true;
+  // miramos a dos distancias: justo detrás del muro y un poco más allá
+  for(const d of [it.simsGrosor/2 + .45, it.simsGrosor/2 + 1.1]){
+    const p = it.simsCentro.clone().addScaledVector(haciaElFondo, d);
+    rayoSuelo.set(new THREE.Vector3(p.x, suelo + 1.2, p.z), new THREE.Vector3(0,-1,0));
+    rayoSuelo.far = 1.6;
+    if(rayoSuelo.intersectObjects(suelos, false).length) return true;
+  }
+  return false;
 }
 function dirCamara(){
   const d = new THREE.Vector3().subVectors(controls.target, camera.position);
@@ -1049,10 +1070,7 @@ function aplicarModoVista(){
     }
 
     let recorta = recortar && (esMuro(it.category) || esHueco(it.category));
-    if(recorta){
-      // de espaldas a la camara: se agacha. De frente (es el fondo): se queda entero
-      recorta = caraExterior(it).dot(mirada) < -0.18;
-    }
+    if(recorta) recorta = tapaLaVista(it, mirada);
     if(recorta){
       it.planoSims = it.planoSims || new THREE.Plane(new THREE.Vector3(0,-1,0), 0);
       it.planoSims.constant = sueloDe(it.simsBase) + altMuros;
@@ -1091,6 +1109,7 @@ document.getElementById('simsAlt').oninput = e=>{
 const panelIzq = document.getElementById('left');
 if(innerWidth <= 820) panelIzq.classList.add('plegado');
 addEventListener('load', ()=> setTimeout(()=>{ if(typeof ajustarEncuadre === 'function') ajustarEncuadre(); }, 300));
+arrancarNube();
 /* el panel de abajo tapa media pantalla: subimos el encuadre para no perder la casa de vista */
 let encuadreActual = 0;
 function ajustarEncuadre(){
@@ -1455,10 +1474,24 @@ function select(it){
   if(!it){ gizmo.detach(); panel.style.display='none'; clearGroup(measure); document.getElementById('color').innerHTML=''; return; }
   highlight(it,true);
   panel.style.display='block';
+  if(innerWidth <= 820 && !panelIzq.classList.contains('plegado')){
+    panelIzq.classList.add('plegado');      // los dos carteles no caben a la vez
+    ajustarEncuadre();
+  }
   document.getElementById('selName').textContent = it.category.replace(/^Mueble · /,'');
+  delBtn.style.display = it.fromCatalog ? 'flex' : 'none';
   aplicarCandado(it);
   showDims(it); showColor(it); showProps(it); updateMeasures();
 }
+
+const delBtn = document.getElementById('delBtn');
+delBtn.onclick = ()=>{
+  if(!selected || !selected.fromCatalog) return;
+  const n = selected.entryName || 'el mueble';
+  borrarItem(selected);
+  buildFilters();
+  toast(n + ' quitado');
+};
 
 const lockBtn = document.getElementById('lockBtn');
 function configurarGizmo(){
@@ -1934,13 +1967,14 @@ const CATALOG = [
      CO(.075,.055,.05, 0,.075,0, CR),                             // tapa del pie
      CY(.035,.20, 0,.18,0, CR),                                   // columna
      CO(.055,.085,.05, 0,.30,0, CR),                              // plato
-     RB(.60,.09,.58, 0,.355,.01, OS, .10),                        // chasis del asiento
-     RB(.66,.15,.62, 0,.44,.01, A, .13),                          // cojín del asiento
-     // respaldo redondo y sin brazos, como en la foto
-     ARO(.315,.085, 2.3, 0,.655,-.05, A, 2.15),
-     RB(.52,.44,.12, 0,.70,-.265, A, .11, -.10),                  // acolchado del respaldo
-     RB(.46,.05,.10, 0,.52,-.245, OS, .035, -.10),                // costura baja
-     RB(.46,.05,.10, 0,.73,-.268, OS, .035, -.10)                 // costura alta
+     RB(.56,.07,.54, 0,.345,.01, OS, .09),                        // chasis bajo el asiento
+     RB(.64,.17,.60, 0,.44,.01, A, .15),                          // cojín del asiento, mullido
+     // respaldo suelto: capsula redondeada, mas estrecha que el asiento y separada de el
+     RB(.50,.46,.15, 0,.80,-.255, A, .14, -.12),
+     ARO(.255,.075, 2.9, 0,.80,-.235, A, 2.0),                    // canto que lo redondea
+     RB(.40,.04,.11, 0,.655,-.235, OS, .03, -.12),                // costura baja
+     RB(.40,.04,.11, 0,.935,-.27, OS, .03, -.12),                 // costura alta
+     B(.07,.16,.07, 0,.60,-.25, PAL.cromo)                        // pie que une respaldo y asiento
    ];
  }},
  {room:'Salón', name:'Mesa centro', dim:'1,10 × 0,60', build:()=>[
@@ -2332,29 +2366,130 @@ function aplicarDiseno(d){
   if(perdidos) toast(perdidos + ' pieza(s) del diseño no están en el catálogo');
 }
 
-function pintarDisenos(){
-  const box = document.getElementById('designList');
-  const d = leerDisenos();
-  const nombres = Object.keys(d).sort();
-  box.innerHTML = nombres.length ? '' : '<div class="hint">Aún no has guardado ninguno</div>';
-  for(const n of nombres){
-    const fila = document.createElement('div'); fila.className = 'saved';
-    const t = document.createElement('span'); t.textContent = n;
-    const abrir = document.createElement('button'); abrir.textContent = 'abrir'; abrir.title = 'Cargar este diseño';
-    abrir.onclick = ()=>{ aplicarDiseno(leerDisenos()[n]); toast('Diseño «' + n + '» cargado'); };
-    const quitar = document.createElement('button'); quitar.textContent = '✕'; quitar.title = 'Borrar';
-    quitar.onclick = ()=>{ const dd = leerDisenos(); delete dd[n]; escribirDisenos(dd); pintarDisenos(); };
-    fila.append(t, abrir, quitar);
-    box.appendChild(fila);
+/* ---------------- diseños en la nube (Supabase) ----------------
+   Si nube.json trae url y clave, los diseños se guardan ahi y los ve cualquiera.
+   Si no, se quedan en este navegador, como hasta ahora. */
+let NUBE = null;
+async function arrancarNube(){
+  try{
+    const r = await fetch('nube.json', {cache:'no-cache'});
+    if(!r.ok) return;
+    const c = JSON.parse((await r.text()).replace(/^\ufeff/, ''));
+    if(c && c.url && c.clave && !/PEGA/.test(c.clave)) NUBE = {url:c.url.replace(/\/$/,''), clave:c.clave};
+  }catch(_){}
+  pintarDisenos();
+}
+const cabeceras = ()=>({
+  apikey: NUBE.clave,
+  Authorization: 'Bearer ' + NUBE.clave,
+  'Content-Type': 'application/json'
+});
+async function nubeListar(){
+  const r = await fetch(NUBE.url + '/rest/v1/disenos?select=id,nombre,creado&order=creado.desc&limit=60',
+    {headers: cabeceras()});
+  if(!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+async function nubeAbrir(id){
+  const r = await fetch(NUBE.url + '/rest/v1/disenos?select=datos&id=eq.' + encodeURIComponent(id),
+    {headers: cabeceras()});
+  if(!r.ok) throw new Error('HTTP ' + r.status);
+  const f = await r.json();
+  if(!f.length) throw new Error('ya no está');
+  return f[0].datos;
+}
+async function nubeGuardar(nombre, datos){
+  const r = await fetch(NUBE.url + '/rest/v1/disenos', {
+    method:'POST', headers: cabeceras(), body: JSON.stringify({nombre, datos})
+  });
+  if(!r.ok) throw new Error('HTTP ' + r.status + ' ' + (await r.text()).slice(0,120));
+}
+async function nubeBorrar(id){
+  const r = await fetch(NUBE.url + '/rest/v1/disenos?id=eq.' + encodeURIComponent(id),
+    {method:'DELETE', headers: cabeceras()});
+  if(!r.ok) throw new Error('HTTP ' + r.status);
+}
+
+function filaDiseno(titulo, alAbrir, alBorrar){
+  const fila = document.createElement('div'); fila.className = 'saved';
+  const t = document.createElement('span'); t.textContent = titulo;
+  const abrir = document.createElement('button'); abrir.textContent = 'abrir'; abrir.title = 'Cargar este diseño';
+  abrir.onclick = alAbrir;
+  const quitar = document.createElement('button'); quitar.textContent = '✕'; quitar.title = 'Borrar';
+  quitar.onclick = alBorrar;
+  fila.append(t, abrir, quitar);
+  return fila;
+}
+
+async function pintarNube(box){
+  const aviso = document.createElement('div');
+  aviso.className = 'hint'; aviso.textContent = 'Cargando los compartidos…';
+  box.appendChild(aviso);
+  try{
+    const lista = await nubeListar();
+    aviso.remove();
+    if(!lista.length){
+      const v = document.createElement('div');
+      v.className = 'hint'; v.textContent = 'Todavía no hay ninguno compartido';
+      box.appendChild(v);
+      return;
+    }
+    for(const d of lista){
+      const fecha = d.creado ? new Date(d.creado).toLocaleDateString('es-ES',{day:'numeric',month:'short'}) : '';
+      box.appendChild(filaDiseno(d.nombre + (fecha ? ' · ' + fecha : ''),
+        async ()=>{
+          try{ aplicarDiseno(await nubeAbrir(d.id)); toast('Diseño «' + d.nombre + '» cargado'); }
+          catch(e){ toast('No se pudo abrir: ' + e.message); }
+        },
+        async ()=>{
+          try{ await nubeBorrar(d.id); pintarDisenos(); toast('Borrado'); }
+          catch(e){ toast('No se pudo borrar: ' + e.message); }
+        }));
+    }
+  }catch(e){
+    aviso.textContent = 'La nube no responde (' + e.message + '); se usa este dispositivo';
   }
 }
 
-document.getElementById('designSave').onclick = ()=>{
+function pintarDisenos(){
+  const box = document.getElementById('designList');
+  box.innerHTML = '';
+  if(NUBE) pintarNube(box);
+
+  const d = leerDisenos();
+  const nombres = Object.keys(d).sort();
+  if(nombres.length && NUBE){
+    const h = document.createElement('div');
+    h.className = 'hint'; h.style.marginTop = '9px';
+    h.textContent = 'Solo en este dispositivo:';
+    box.appendChild(h);
+  }
+  if(!nombres.length && !NUBE)
+    box.innerHTML = '<div class="hint">Aún no has guardado ninguno</div>';
+  for(const n of nombres){
+    box.appendChild(filaDiseno(n,
+      ()=>{ aplicarDiseno(leerDisenos()[n]); toast('Diseño «' + n + '» cargado'); },
+      ()=>{ const dd = leerDisenos(); delete dd[n]; escribirDisenos(dd); pintarDisenos(); }));
+  }
+}
+
+document.getElementById('designSave').onclick = async ()=>{
   const inp = document.getElementById('designName');
   const n = (inp.value || '').trim() || ('Diseño ' + (Object.keys(leerDisenos()).length + 1));
-  const d = leerDisenos(); d[n] = estadoActual(); escribirDisenos(d);
+  const datos = estadoActual();
+  if(NUBE){
+    try{
+      await nubeGuardar(n, datos);
+      inp.value = ''; pintarDisenos();
+      toast('Guardado en la nube: lo ve cualquiera que abra la web');
+      return;
+    }catch(e){
+      toast('La nube falló (' + e.message + '); lo guardo en este dispositivo');
+    }
+  }
+  const d = leerDisenos(); d[n] = datos; escribirDisenos(d);
   inp.value = ''; pintarDisenos();
-  toast('Guardado como «' + n + '»');
+  toast(NUBE ? 'Guardado solo aquí como «' + n + '»' : 'Guardado como «' + n + '»');
 };
 document.getElementById('designExport').onclick = ()=>{
   const blob = new Blob([JSON.stringify(leerDisenos(), null, 2)], {type:'application/json'});

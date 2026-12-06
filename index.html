@@ -1121,6 +1121,7 @@ const panelIzq = document.getElementById('left');
 if(innerWidth <= 820) panelIzq.classList.add('plegado');
 addEventListener('load', ()=> setTimeout(()=>{ if(typeof ajustarEncuadre === 'function') ajustarEncuadre(); }, 300));
 arrancarNube();
+cargarMueblesDescargados();
 /* el panel de abajo tapa media pantalla: subimos el encuadre para no perder la casa de vista */
 let encuadreActual = 0;
 function ajustarEncuadre(){
@@ -1310,6 +1311,32 @@ function snapSelected(callado){
 }
 
 /* ============================================== áreas de zonas */
+/* Sin IfcSpace hay que deducir las estancias de los forjados. El forjado de toda la
+   planta engloba a los demas: ese no es una estancia, es el suelo entero. */
+function estanciasDesdeSuelos(){
+  const suelos = items
+    .filter(i=>/slab|floor|forjado|losa/i.test(i.category) && i.mesh.visible && i.mesh.geometry.boundingBox)
+    .map(i=>{
+      const b = new THREE.Box3().setFromObject(i.mesh);
+      const s = b.getSize(new THREE.Vector3());
+      return {it:i, b, area:s.x*s.z, y:b.max.y};
+    })
+    .filter(x=>x.area > .8);
+
+  const contiene = (A,B)=>{             // A engloba a B en planta, con holgura
+    const m = .25;
+    return A.b.min.x - m <= B.b.min.x && A.b.max.x + m >= B.b.max.x
+        && A.b.min.z - m <= B.b.min.z && A.b.max.z + m >= B.b.max.z
+        && A.area > B.area * 1.3;
+  };
+  const buenos = suelos.filter(A=>{
+    // fuera si engloba a otro suelo de su misma planta
+    const hijos = suelos.filter(B=>B !== A && Math.abs(B.y - A.y) < 1.2 && contiene(A,B));
+    return hijos.length === 0;
+  });
+  return (buenos.length ? buenos : suelos).map(x=>x.it);
+}
+
 function updateAreas(){
   clearGroup(areas);
   if(!opt('optArea') || !items.length){
@@ -1318,7 +1345,11 @@ function updateAreas(){
     return;
   }
   let list = items.filter(i=>/space|zone/i.test(i.category));
-  if(!list.length) list = items.filter(i=>/slab|floor|forjado|losa/i.test(i.category));
+  let porSuelos = false;
+  if(!list.length){
+    porSuelos = true;
+    list = estanciasDesdeSuelos();
+  }
   let total = 0, n = 0;
   for(const it of list){
     const b = new THREE.Box3().setFromObject(it.mesh);
@@ -1351,6 +1382,8 @@ function updateAreas(){
     areas.add(tag(a.toFixed(1).replace('.',',') + ' m²', c, 'area'));
   }
   const info = document.getElementById('areaTotal');
+  if(info && porSuelos && n)
+    info.title = 'Medido sobre los forjados. Si exportas el IFC con los Espacios de Revit, sale exacto.';
   if(info) info.textContent = n
     ? total.toFixed(1).replace('.',',') + ' m² en ' + n + ' estancias'
     : '';
@@ -2255,8 +2288,71 @@ function posarEnSuelo(it){
   it.edges?.position.copy(it.mesh.position);
 }
 
+/* ------- muebles descargados (.glb) -------
+   Se fusionan en una sola pieza con color por vertice, asi heredan todo lo demas:
+   iman al suelo, choques, giro, color y medidas editables. */
+const cacheGLB = new Map();
+function soloPosNormal(g){
+  const src = g.index ? g.toNonIndexed() : g;       // todas sin indice: asi se pueden fusionar
+  const limpio = new THREE.BufferGeometry();
+  limpio.setAttribute('position', src.attributes.position.clone());
+  if(src.attributes.normal) limpio.setAttribute('normal', src.attributes.normal.clone());
+  else limpio.computeVertexNormals();
+  return limpio;
+}
+async function geoDesdeGLB(url, altoDeseado){
+  if(!cacheGLB.has(url)){
+    const gltf = await gltfLoader.loadAsync(url);
+    const root = gltf.scene; root.updateMatrixWorld(true);
+    const partes = [], rangos = []; let off = 0;
+    root.traverse(o=>{
+      if(!o.isMesh || !o.geometry) return;
+      let g = o.geometry.clone();
+      g.applyMatrix4(o.matrixWorld);
+      g = soloPosNormal(g);
+      const col = o.material && o.material.color ? o.material.color.clone() : new THREE.Color('#c9b79c');
+      paint(g, col);
+      const n = g.attributes.position.count;
+      rangos.push([off, off + n]); off += n;
+      partes.push(g);
+    });
+    if(!partes.length) throw new Error('el archivo no trae geometría');
+    const geo = mergeGeometries(partes, false);
+    partes.forEach(g=>g.dispose());
+    if(!geo) throw new Error('las piezas del archivo no encajan');
+    geo.computeBoundingBox();
+    // centrar en planta, apoyar en el suelo y llevarlo a su altura real
+    const b = geo.boundingBox, sz = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3());
+    geo.translate(-c.x, -b.min.y, -c.z);
+    if(altoDeseado && sz.y > 1e-6){
+      const k = altoDeseado / sz.y;
+      geo.scale(k, k, k);
+    }
+    geo.computeVertexNormals();
+    geo.computeBoundingBox();
+    geo.userData.rangos = rangos;
+    cacheGLB.set(url, geo);
+  }
+  const base = cacheGLB.get(url);
+  const copia = base.clone();
+  copia.userData.rangos = base.userData.rangos;
+  return copia;
+}
+
+async function placeGLB(entry, estado){
+  toast('Trayendo ' + entry.name + ' …');
+  try{
+    const geo = await geoDesdeGLB(entry.glb, entry.alto);
+    return place(Object.assign({}, entry, {glb:null, build:()=>[], _geo:geo}), estado);
+  }catch(e){
+    toast('No se pudo traer ' + entry.name + ': ' + e.message);
+    return null;
+  }
+}
+
 function place(entry, estado){
-  const geo = buildPiece(entry);
+  if(entry.glb) return placeGLB(entry, estado);
+  const geo = entry._geo || buildPiece(entry);
   const it = addItem(geo, {
     category:'Mueble · '+entry.name,
     baseColor:new THREE.Color(PAL.madera), baseOpacity:1,
@@ -2305,6 +2401,30 @@ function sincronizarAristas(it){
   it.edges.position.copy(it.mesh.position);
   it.edges.rotation.copy(it.mesh.rotation);
   it.edges.scale.copy(it.mesh.scale);
+}
+
+async function cargarMueblesDescargados(){
+  let lista = [];
+  try{
+    const r = await fetch('muebles/muebles.json', {cache:'no-cache'});
+    if(!r.ok) return;
+    lista = JSON.parse((await r.text()).replace(/^﻿/, ''));
+  }catch(_){ return; }
+  if(!Array.isArray(lista) || !lista.length) return;
+  for(const m of lista){
+    if(!m || !m.archivo) continue;
+    CATALOG.push({
+      room: m.room || 'Descargados',
+      name: m.nombre || m.archivo.replace(/\.(glb|gltf)$/i,''),
+      dim: m.dim || (m.alto ? m.alto.toFixed(2).replace('.',',') + ' m de alto' : '—'),
+      glb: 'muebles/' + m.archivo,
+      alto: m.alto || null,
+      pared: !!m.pared,
+      montaje: m.montaje != null ? m.montaje : null,
+      build: ()=>[]
+    });
+  }
+  buildCatalogUI();
 }
 
 function buildCatalogUI(){

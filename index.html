@@ -197,6 +197,30 @@
   .cat-grid button:active{background:#f1f2f4}
   .cat-grid small{color:var(--tinta3);font-size:11px;font-variant-numeric:tabular-nums}
   .room{margin:13px 0 3px;font-size:11px;font-weight:600;color:var(--tinta2)}
+  #multiChapa{
+    display:flex;align-items:center;gap:7px;margin:8px 0 0;padding:7px 9px;
+    background:var(--accent-sv);border-radius:8px;font-size:11.5px;color:var(--tinta)
+  }
+  #multiChapa button{
+    border:1px solid var(--line2);background:var(--sup);border-radius:7px;color:var(--tinta);
+    font:inherit;font-size:11px;font-weight:500;padding:4px 8px;cursor:pointer
+  }
+  #multiChapa button:hover{border-color:var(--tinta)}
+  #multiBtn.on{background:var(--tinta);color:#fff;border-color:var(--tinta)}
+  .pgrid{display:flex;flex-direction:column;gap:5px;margin:9px 0 2px}
+  .pfila{display:grid;grid-template-columns:1fr 104px;align-items:center;gap:8px;
+         padding:0;font-size:11.5px;color:var(--tinta2);cursor:default}
+  .pfila .dimfield{min-width:0}
+  .pfila input{
+    flex:1 1 0;min-width:0;width:100%;padding:5px 2px;border:1px solid var(--line2);
+    border-radius:7px;background:var(--sup);color:var(--tinta);font:inherit;font-size:11.5px;
+    font-weight:500;text-align:center;font-variant-numeric:tabular-nums
+  }
+  .pfila select{
+    width:100%;padding:5px 6px;border:1px solid var(--line2);border-radius:7px;
+    background:var(--sup);color:var(--tinta);font:inherit;font-size:11.5px;cursor:pointer
+  }
+  #right .pfila{grid-template-columns:1fr 92px;font-size:11px}
   #swapAviso{
     display:flex;align-items:center;gap:8px;margin:0 0 8px;padding:9px 11px;
     background:#fff7ed;border:1px solid #fcd9a4;border-radius:9px;color:#b45309;font-weight:500
@@ -456,6 +480,9 @@
     <button id="rotL" class="mini" title="Girar 45° a la izquierda"><svg class="ico" viewBox="0 0 24 24"><path d="M4.4 11.4a7.7 7.7 0 1 1 1.7 7"/><polyline points="2.3 6.6 4.4 11.6 9.4 9.5"/></svg></button>
     <button id="rotR" class="mini" title="Girar 45° a la derecha"><svg class="ico flip" viewBox="0 0 24 24"><path d="M4.4 11.4a7.7 7.7 0 1 1 1.7 7"/><polyline points="2.3 6.6 4.4 11.6 9.4 9.5"/></svg></button>
     <button id="lockBtn" title="Permitir mover este elemento">🔒</button>
+    <button id="multiBtn" class="mini" title="Elegir varios muebles" style="display:none">
+      <svg class="ico" viewBox="0 0 24 24"><path d="M9 4h11v11M4 9h11v11H4z"/></svg>
+    </button>
     <button id="swapBtn" class="mini" title="Cambiarlo por otro mueble" style="display:none">
       <svg class="ico" viewBox="0 0 24 24"><path d="M4 8h12l-3-3M20 16H8l3 3"/></svg>
     </button>
@@ -463,6 +490,7 @@
       <svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16M10 7V5h4v2M6 7l1 13h10l1-13"/></svg>
     </button>
   </div>
+  <div id="multiChapa" style="display:none"></div>
   <div id="dims"></div>
   <div id="color"></div>
   <details id="tech"><summary>Datos técnicos</summary><div id="props"></div></details>
@@ -975,7 +1003,8 @@ function finishModel(name){
   calcularCajasMuro();
   modoSims(modoVista);
   updateAreas();
-  window.__viewer = {items, model, camera, controls, gizmo, girar:girarSeleccion, get bbox(){return bbox;},
+  window.__viewer = {items, model, camera, controls, gizmo, girar:girarSeleccion,
+  elegir:select, get elegidos(){ return seleccion; }, get bbox(){return bbox;},
     get muros(){return cajasMuro;}, resolver:resolverChoques, posar:posarEnSuelo};
   toast(name + ' · ' + items.length + ' piezas');
 }
@@ -1433,6 +1462,45 @@ function updateAreas(){
 
 /* ============================================== selección */
 const HL = new THREE.Color('#ffb547');
+/* ---------------- elegir varios muebles y moverlos juntos ----------------
+   seleccion[0] es el que manda: lleva el gizmo y el panel; los demás le siguen. */
+let seleccion = [];
+let modoMulti = false;
+let grupoSiguiente = 1;
+
+const compañeros = ()=> seleccion.filter(i=>i !== selected && i.mesh);
+function moverCompañeros(dx, dy, dz){
+  for(const it of compañeros()){
+    it.mesh.position.x += dx; it.mesh.position.y += dy; it.mesh.position.z += dz;
+    it.mesh.updateMatrixWorld(true);
+    sincronizarAristas(it);
+  }
+}
+function girarCompañeros(dAng, centro){
+  if(!dAng) return;
+  const cos = Math.cos(dAng), sin = Math.sin(dAng);
+  for(const it of compañeros()){
+    const dx = it.mesh.position.x - centro.x, dz = it.mesh.position.z - centro.z;
+    it.mesh.position.x = centro.x + dx*cos - dz*sin;
+    it.mesh.position.z = centro.z + dx*sin + dz*cos;
+    it.mesh.rotation.y += dAng;
+    it.mesh.updateMatrixWorld(true);
+    sincronizarAristas(it);
+  }
+}
+function centroSeleccion(){
+  const b = new THREE.Box3();
+  for(const it of seleccion) b.expandByObject(it.mesh);
+  return b.isEmpty() ? new THREE.Vector3() : b.getCenter(new THREE.Vector3());
+}
+function deGrupo(it){
+  return it.grupo ? items.filter(i=>i.grupo === it.grupo) : [it];
+}
+function pintarSeleccion(){
+  for(const it of items) if(it.mesh && !seleccion.includes(it) && it !== selected) highlight(it, false);
+  for(const it of seleccion) highlight(it, true);
+}
+
 function highlight(it,on){
   it.mesh.material.emissive = on ? HL.clone().multiplyScalar(.4) : new THREE.Color(0,0,0);
   it.mesh.material.needsUpdate = true;
@@ -1473,12 +1541,15 @@ renderer.domElement.addEventListener('pointerdown', e=>{
   if(!h) return;
   const it = h.it;
   if(!it.isFurniture || it.locked) return;
-  if(selected !== it) select(it);
-  const b = new THREE.Box3().setFromObject(it.mesh);
+  const yaElegido = seleccion.includes(it);
+  if(!yaElegido) select(it, e.ctrlKey || e.metaKey);
+  // si acaba de sumarse al conjunto, el que manda sigue siendo el primero
+  const jefe = (seleccion.length > 1 && seleccion.includes(it) && selected) ? selected : it;
+  const b = new THREE.Box3().setFromObject(jefe.mesh);
   planoSuelo.constant = -b.min.y;
   const p = puntoEnSuelo(e);
   if(!p) return;
-  arrastre = {it, dx: it.mesh.position.x - p.x, dz: it.mesh.position.z - p.z};
+  arrastre = {it: jefe, dx: jefe.mesh.position.x - p.x, dz: jefe.mesh.position.z - p.z};
   controls.enabled = false;
   try{ renderer.domElement.setPointerCapture(e.pointerId); }catch(_){}
 });
@@ -1488,6 +1559,7 @@ renderer.domElement.addEventListener('pointermove', e=>{
   const p = puntoEnSuelo(e);
   if(!p) return;
   const it = arrastre.it;
+  const antX = it.mesh.position.x, antZ = it.mesh.position.z, antY = it.mesh.position.y;
   it.mesh.position.x = p.x + arrastre.dx;
   it.mesh.position.z = p.z + arrastre.dz;
   it.mesh.updateMatrixWorld(true);
@@ -1495,9 +1567,10 @@ renderer.domElement.addEventListener('pointermove', e=>{
     pegarAPared(it);                // se desliza por la pared, sin bajar
   }else{
     posarEnSuelo(it);
-    resolverChoques(it);
+    if(seleccion.length < 2) resolverChoques(it);   // en grupo, los choques descolocarían
     snapSelected(true);
   }
+  moverCompañeros(it.mesh.position.x - antX, it.mesh.position.y - antY, it.mesh.position.z - antZ);
   sincronizarAristas(it);
   showProps(it); updateMeasures();
 });
@@ -1526,7 +1599,7 @@ renderer.domElement.addEventListener('pointerup', e=>{
       if(idx >= 0){ pintarItem(selected, colorPendiente, idx); return; }
     }
   }
-  select(pick(e));
+  select(pick(e), e.ctrlKey || e.metaKey);
 });
 const esTactil = matchMedia('(pointer: coarse)').matches;
 
@@ -1553,20 +1626,37 @@ renderer.domElement.addEventListener('dblclick', e=>{
   camera.position.copy(c).add(new THREE.Vector3(r,r*.8,r));
 });
 
-function select(it){
+function select(it, aditivo){
+  if(it && (aditivo || modoMulti) && selected && it !== selected){
+    // sumar o quitar de la selección sin perder la que ya hay
+    if(seleccion.includes(it)) seleccion = seleccion.filter(x=>x !== it);
+    else seleccion.push(...deGrupo(it).filter(x=>!seleccion.includes(x)));
+    pintarSeleccion();
+    pintarChapa();
+    return;
+  }
+  for(const x of seleccion) if(x !== it) highlight(x, false);
   if(selected) highlight(selected,false);
+  seleccion = it ? deGrupo(it) : [];
   selected = it;
   const panel = document.getElementById('right');
-  if(!it){ gizmo.detach(); panel.style.display='none'; clearGroup(measure); document.getElementById('color').innerHTML=''; return; }
-  highlight(it,true);
+  if(!it){
+    gizmo.detach(); panel.style.display='none'; clearGroup(measure);
+    document.getElementById('color').innerHTML='';
+    modoMulti = false; pintarChapa();
+    return;
+  }
+  pintarSeleccion();
   panel.style.display='block';
   if(innerWidth <= 820 && !panelIzq.classList.contains('plegado')){
     panelIzq.classList.add('plegado');      // los dos carteles no caben a la vez
     ajustarEncuadre();
   }
   document.getElementById('selName').textContent = it.category.replace(/^Mueble · /,'');
-  delBtn.style.display  = it.fromCatalog ? 'flex' : 'none';
-  swapBtn.style.display = it.fromCatalog ? 'flex' : 'none';
+  delBtn.style.display   = it.fromCatalog ? 'flex' : 'none';
+  swapBtn.style.display  = it.fromCatalog ? 'flex' : 'none';
+  multiBtn.style.display = it.isFurniture ? 'flex' : 'none';
+  pintarChapa();
   aplicarCandado(it);
   showDims(it); showColor(it); showProps(it); updateMeasures();
 }
@@ -1642,6 +1732,41 @@ async function sustituirPor(entry){
   toast(nombreViejo + ' → ' + entry.name);
 }
 
+const multiBtn = document.getElementById('multiBtn');
+const multiChapa = document.getElementById('multiChapa');
+
+function pintarChapa(){
+  multiBtn.className = 'mini' + (modoMulti ? ' on' : '');
+  const n = seleccion.length;
+  if(n < 2 && !modoMulti){ multiChapa.style.display = 'none'; multiChapa.innerHTML = ''; return; }
+  multiChapa.style.display = 'flex';
+  const agrupados = n > 1 && seleccion.every(i=>i.grupo && i.grupo === seleccion[0].grupo);
+  multiChapa.innerHTML =
+    (n > 1 ? '<span>' + n + ' muebles' + (agrupados ? ' agrupados' : '') + '</span>'
+           : '<span>Toca otros para sumarlos</span>') +
+    (n > 1 ? `<button id="btnGrupo">${agrupados ? 'separar' : 'agrupar'}</button>` : '') +
+    '<button id="btnSolo">solo este</button>';
+  const bg = multiChapa.querySelector('#btnGrupo');
+  if(bg) bg.onclick = ()=>{
+    if(agrupados){ for(const i of seleccion) i.grupo = null; toast('Ya se mueven por separado'); }
+    else { const g = 'g' + (grupoSiguiente++); for(const i of seleccion) i.grupo = g;
+           toast('Agrupados: al tocar uno se eligen todos'); }
+    pintarChapa();
+  };
+  multiChapa.querySelector('#btnSolo').onclick = ()=>{
+    modoMulti = false;
+    const uno = selected;
+    seleccion = [];
+    select(null); select(uno);
+  };
+}
+
+multiBtn.onclick = ()=>{
+  modoMulti = !modoMulti;
+  pintarChapa();
+  toast(modoMulti ? 'Toca los muebles que quieras sumar' : 'Vuelves a mover uno solo');
+};
+
 const swapBtn = document.getElementById('swapBtn');
 swapBtn.onclick = ()=>{
   if(!selected || !selected.fromCatalog) return;
@@ -1651,10 +1776,13 @@ swapBtn.onclick = ()=>{
 const delBtn = document.getElementById('delBtn');
 delBtn.onclick = ()=>{
   if(!selected || !selected.fromCatalog) return;
+  const lista = seleccion.filter(i=>i.fromCatalog);
+  const cuantos = lista.length;
   const n = selected.entryName || 'el mueble';
-  borrarItem(selected);
+  for(const it of lista) borrarItem(it);
+  seleccion = [];
   buildFilters();
-  toast(n + ' quitado');
+  toast(cuantos > 1 ? cuantos + ' muebles quitados' : n + ' quitado');
 };
 
 const lockBtn = document.getElementById('lockBtn');
@@ -1672,6 +1800,15 @@ function configurarGizmo(){
 function girarSeleccion(dir){
   if(!selected) return;
   if(selected.locked){ toast('Abre el candado para girarlo'); return; }
+  const centroGiro = seleccion.length > 1 ? centroSeleccion() : null;
+  if(centroGiro){
+    const ang = dir * Math.PI/4;
+    girarCompañeros(ang, centroGiro);
+    const dx = selected.mesh.position.x - centroGiro.x, dz = selected.mesh.position.z - centroGiro.z;
+    const co = Math.cos(ang), si = Math.sin(ang);
+    selected.mesh.position.x = centroGiro.x + dx*co - dz*si;
+    selected.mesh.position.z = centroGiro.z + dx*si + dz*co;
+  }
   if(selected.enPared){
     // gira pegado a la pared y a su altura: no se convierte en un mueble de suelo
     const alto = alturaColgado(selected);
@@ -1809,7 +1946,8 @@ let colorPendiente = null;
 function showDims(it){
   const box = document.getElementById('dims');
   const t = tamLocal(it);
-  const dis = it.locked ? ' disabled' : '';
+  const aMedida = !!it.params;
+  const dis = (it.locked || aMedida) ? ' disabled' : '';
   box.innerHTML =
     '<div class="dimgrid">' +
     [['x','Ancho',t.x],['z','Fondo',t.z],['y','Alto',t.y]].map(([eje,txt,v])=>
@@ -1835,6 +1973,7 @@ function showDims(it){
     (it.puedePared && !it.locked
        ? `<div class="row"><button class="mini" id="btnPared">${it.enPared ? 'Apoyar en horizontal' : 'Colgar en la pared'}</button></div>`
        : '') +
+    (aMedida ? controlesAMedida(it) : '') +
     (it.locked ? '<div class="hint">Abre el candado para cambiarlo</div>' : '');
 
   const bp = box.querySelector('#btnPared');
@@ -1853,6 +1992,8 @@ function showDims(it){
     inp.oninput = ()=>{ const v = parseFloat(inp.value); if(v > .01) estirarSinRedibujar(it, inp.dataset.eje, v); };
     inp.onchange = ()=> showDims(it);
   });
+  if(aMedida && !it.locked) engancharAMedida(it, box);
+
   const inAlt = box.querySelector('#altPared');
   if(inAlt){
     const mover = d=>{
@@ -1873,6 +2014,53 @@ function showDims(it){
     };
   }
 
+}
+
+/* ------- muebles a medida: cada uno trae sus propios mandos ------- */
+function defsDe(it){
+  const entry = CATALOG.find(c=>c.name === it.entryName);
+  return (entry && entry.params) || [];
+}
+function textoParam(d, v){
+  if(d.ops) return v;
+  return d.metros ? v.toFixed(2).replace('.',',') + ' m' : String(v);
+}
+function controlesAMedida(it){
+  const filas = defsDe(it).map(d=>{
+    const v = it.params[d.k];
+    if(d.ops){
+      return `<label class="pfila">${d.label}
+        <select data-k="${d.k}">${d.ops.map(o=>
+          `<option${o===v?' selected':''}>${o}</option>`).join('')}</select></label>`;
+    }
+    return `<label class="pfila">${d.label}
+      <span class="dimfield">
+        <button data-k="${d.k}" data-d="-1">−</button>
+        <input type="text" data-k="${d.k}" value="${textoParam(d,v)}" readonly>
+        <button data-k="${d.k}" data-d="1">+</button>
+      </span></label>`;
+  }).join('');
+  return '<div class="pgrid">' + filas + '</div>';
+}
+function engancharAMedida(it, box){
+  const defs = defsDe(it);
+  const mover = (k, d)=>{
+    const def = defs.find(x=>x.k === k); if(!def) return;
+    const v = +(it.params[k] + d*def.paso).toFixed(2);
+    it.params[k] = Math.min(def.max, Math.max(def.min, v));
+    reconstruirPieza(it);
+    showDims(it); showProps(it); updateMeasures();
+  };
+  box.querySelectorAll('.pgrid button').forEach(b=>{
+    b.onclick = ()=> mover(b.dataset.k, +b.dataset.d);
+  });
+  box.querySelectorAll('.pgrid select').forEach(sel=>{
+    sel.onchange = ()=>{
+      it.params[sel.dataset.k] = sel.value;
+      reconstruirPieza(it);
+      showDims(it); showProps(it); updateMeasures();
+    };
+  });
 }
 
 /* un toque de flecha = 5 cm, y siempre cae en múltiplo de 5 cm */
@@ -1918,8 +2106,20 @@ function recomponerColgado(it){
   it.mesh.rotation.set(it.inclinacion ?? 0, e.y, 0, 'YXZ');
   it.mesh.updateMatrixWorld(true);
 }
+let antesGizmo = null;
+gizmo.addEventListener('mouseDown', ()=>{
+  antesGizmo = selected
+    ? {p: selected.mesh.position.clone(), ry: selected.mesh.rotation.y, c: centroSeleccion()}
+    : null;
+});
 gizmo.addEventListener('objectChange', ()=>{
   if(!selected) return;
+  if(antesGizmo && seleccion.length > 1){
+    const p = selected.mesh.position;
+    moverCompañeros(p.x - antesGizmo.p.x, p.y - antesGizmo.p.y, p.z - antesGizmo.p.z);
+    girarCompañeros(selected.mesh.rotation.y - antesGizmo.ry, antesGizmo.c);
+    antesGizmo.p.copy(p); antesGizmo.ry = selected.mesh.rotation.y;
+  }
   if(selected.isFurniture && selected.enPared && gizmo.mode === 'rotate'){
     const alto = alturaColgado(selected);
     recomponerColgado(selected);
@@ -2084,6 +2284,33 @@ const altoCocina = (ancho)=>[
 ];
 const tirador = (ancho,z,y)=>[B(Math.min(.3,ancho*.5),.015,.015, 0,y,z, PAL.metal)];
 
+/* ------- sofás a medida -------
+   Un cuerpo de sofá del que cuelgan la chaise longue o el ala de la rinconera. */
+const patasRect = (w,d,cx,cz)=>[
+  [-1,-1],[1,-1],[-1,1],[1,1]
+].map(([sx,sz])=>B(.07,.14,.07, cx + sx*(w/2-.09), .07, cz + sz*(d/2-.09), PAL.maderaOsc));
+
+function sofaBase(plazas, fondo, brazos, cx = 0){
+  const W = plazas*.70, F = fondo, zAtras = -F/2;
+  const izq = brazos === 'los dos' || brazos === 'solo izq.';
+  const der = brazos === 'los dos' || brazos === 'solo der.';
+  const piezas = [
+    RB(W,.28,F, cx,.21,0, PAL.telaCal, .06),                       // base
+    RB(W,.45,.22, cx,.52, zAtras+.11, PAL.telaCal, .07)            // respaldo
+  ];
+  const hueco = W - (izq?.22:0) - (der?.22:0);
+  const anchoCojin = hueco/plazas;
+  for(let i=0;i<plazas;i++){
+    const x = cx - hueco/2 + anchoCojin*(i+.5) + (izq?.11:0) - (der?.11:0);
+    piezas.push(RB(anchoCojin-.03,.15,F-.26, x,.42, .06, PAL.tela, .06));      // asiento
+    piezas.push(RB(anchoCojin-.05,.38,.14, x,.58, zAtras+.21, PAL.tela, .06)); // cojín
+  }
+  if(izq) piezas.push(RB(.22,.34,F, cx - W/2 + .11,.45,0, PAL.telaCal, .08));
+  if(der) piezas.push(RB(.22,.34,F, cx + W/2 - .11,.45,0, PAL.telaCal, .08));
+  piezas.push(...patasRect(W, F, cx, 0));
+  return piezas;
+}
+
 const legs = (w,d,h,c,t=.07)=>{
   const o = [];
   for(const sx of [-1,1]) for(const sz of [-1,1])
@@ -2156,6 +2383,61 @@ const CATALOG = [
 
    return p;
  }},
+ {room:'Salón', name:'Sofá a medida', dim:'a tu gusto',
+  params:[
+    {k:'plazas', label:'Plazas',    min:2,   max:5,   paso:1,   val:3},
+    {k:'fondo',  label:'Fondo',     min:.85, max:1.10,paso:.05, val:.95, metros:true},
+    {k:'brazos', label:'Brazos',    ops:['los dos','ninguno','solo izq.','solo der.'], val:'los dos'}
+  ],
+  build:(p)=> sofaBase(p.plazas, p.fondo, p.brazos)},
+
+ {room:'Salón', name:'Sofá chaise longue', dim:'chaise a elegir',
+  params:[
+    {k:'plazas', label:'Plazas',    min:2,   max:5,   paso:1,   val:3},
+    {k:'chaise', label:'Chaise',    min:1.30,max:2.20,paso:.05, val:1.60, metros:true},
+    {k:'fondo',  label:'Fondo',     min:.85, max:1.10,paso:.05, val:.95, metros:true},
+    {k:'lado',   label:'Chaise a la',ops:['derecha','izquierda'], val:'derecha'}
+  ],
+  build:(p)=>{
+    const der = p.lado === 'derecha', W = p.plazas*.70, F = p.fondo, CH = .88, L = p.chaise;
+    const total = W + CH, sx = der ? 1 : -1;
+    const xCu = sx * (-total/2 + W/2);          // centro del cuerpo
+    const xCh = sx * ( total/2 - CH/2);         // centro de la chaise
+    const zAtras = -F/2;
+    return [
+      ...sofaBase(p.plazas, F, der ? 'solo izq.' : 'solo der.', xCu),
+      // chaise: asiento largo, respaldo corrido por fuera y sin brazo delante
+      RB(CH,.28,L, xCh,.21, zAtras + L/2, PAL.telaCal, .06),
+      RB(CH-.06,.14,L-.08, xCh,.42, zAtras + L/2 + .01, PAL.tela, .07),
+      RB(.20,.42,L, xCh + sx*(CH/2-.10),.47, zAtras + L/2, PAL.telaCal, .07),
+      RB(W*0+CH,.45,.20, xCh,.50, zAtras+.10, PAL.telaCal, .07),
+      ...patasRect(CH, L, xCh, zAtras + L/2)
+    ];
+  }},
+
+ {room:'Salón', name:'Sofá rinconera', dim:'en L, a elegir',
+  params:[
+    {k:'plazas', label:'Lado largo', min:2, max:5, paso:1, val:3},
+    {k:'corto',  label:'Lado corto', min:1.50, max:2.80, paso:.10, val:2.00, metros:true},
+    {k:'fondo',  label:'Fondo',      min:.85, max:1.10, paso:.05, val:.95, metros:true},
+    {k:'lado',   label:'Esquina a la', ops:['derecha','izquierda'], val:'derecha'}
+  ],
+  build:(p)=>{
+    const der = p.lado === 'derecha', W = p.plazas*.70, F = p.fondo, C = p.corto, sx = der ? 1 : -1;
+    const total = W + F;
+    const xCu = sx * (-total/2 + W/2);
+    const xAla = sx * ( total/2 - F/2);
+    const zAtras = -F/2;
+    return [
+      ...sofaBase(p.plazas, F, der ? 'solo izq.' : 'ninguno', xCu),
+      // ala: gira 90 grados, con su respaldo contra el lado de fuera
+      RB(F,.28,C, xAla,.21, zAtras + C/2, PAL.telaCal, .06),
+      RB(F-.10,.15,C-.14, xAla,.42, zAtras + C/2, PAL.tela, .07),
+      RB(.22,.45,C, xAla + sx*(F/2-.11),.52, zAtras + C/2, PAL.telaCal, .07),
+      RB(F,.30,.22, xAla,.44, zAtras + C - .11, PAL.telaCal, .07),
+      ...patasRect(F, C, xAla, zAtras + C/2)
+    ];
+  }},
  {room:'Salón', name:'Mesa centro', dim:'1,10 × 0,60', build:()=>[
    B(1.1,.05,.6, 0,.4,0, PAL.madera), ...legs(1.1,.6,.38,PAL.maderaOsc,.06),
    B(1,.03,.5, 0,.2,0, PAL.crema)]},
@@ -2252,8 +2534,8 @@ const CATALOG = [
    CY(.3,1, 0,.5,0, PAL.metal, 24)]},
 ];
 
-function buildPiece(entry){
-  const parts = entry.build();
+function buildPiece(entry, params){
+  const parts = entry.build(params || valoresPorDefecto(entry));
   const rangos = [];                       // qué vértices son de cada pieza suelta
   let off = 0;
   for(const g of parts){
@@ -2470,15 +2752,44 @@ async function placeGLB(entry, estado){
   }
 }
 
+function valoresPorDefecto(entry){
+  const o = {};
+  for(const d of (entry.params || [])) o[d.k] = d.val;
+  return o;
+}
+/* Rehace la geometría de un mueble a medida sin moverlo de donde está */
+function reconstruirPieza(it){
+  const entry = CATALOG.find(c=>c.name === it.entryName);
+  if(!entry || !entry.params) return;
+  const geo = buildPiece(entry, it.params);
+  it.mesh.geometry.dispose();
+  it.mesh.geometry = geo;
+  it.rangos = geo.userData.rangos;
+  it.mesh.scale.set(1,1,1);
+  if(it.edges){
+    it.edges.geometry.dispose();
+    it.edges.geometry = new THREE.EdgesGeometry(geo, 35);
+  }
+  it.mesh.updateMatrixWorld(true);
+  posarEnSuelo(it);
+  resolverChoques(it);
+  sincronizarAristas(it);
+  if(it.colorFijo) pintarItem(it, it.colorFijo, null);
+  applyLook();
+}
+
 function place(entry, estado){
   if(entry.glb) return placeGLB(entry, estado);
-  const geo = entry._geo || buildPiece(entry);
+  const params = entry.params
+    ? Object.assign(valoresPorDefecto(entry), (estado && estado.pr) || {})
+    : null;
+  const geo = entry._geo || buildPiece(entry, params);
   const it = addItem(geo, {
     category:'Mueble · '+entry.name,
     baseColor:new THREE.Color(PAL.madera), baseOpacity:1,
     isFurniture:true, vcol:true, locked:false,
     fromCatalog:true, entryName:entry.name, puedePared: !!entry.pared,
-    rangos: geo.userData.rangos
+    params, rangos: geo.userData.rangos
   });
   it.level = 0; it.levelName = entry.room;
 
@@ -2579,6 +2890,7 @@ const leerDisenos = ()=>{ try{ return JSON.parse(localStorage.getItem(DKEY) || '
 const escribirDisenos = d => { try{ localStorage.setItem(DKEY, JSON.stringify(d)); }catch(e){ toast('No se pudo guardar: '+e.message); } };
 
 function borrarItem(it){
+  seleccion = seleccion.filter(x=>x !== it);
   if(sustituyendo === it){ sustituyendo = null; pintarAvisoSwap(); }
   if(selected === it) select(null);
   model.remove(it.mesh);
@@ -2602,7 +2914,8 @@ function estadoActual(){
     modelo: (document.getElementById('modelSel') || {}).value || '',
     corte: +document.getElementById('clip').value,
     muebles: items.filter(i=>i.fromCatalog).map(i=>Object.assign(
-      {e:i.entryName, w:!!i.enPared, c:i.colorFijo || null, cp:i.colores || null}, tr(i))),
+      {e:i.entryName, w:!!i.enPared, c:i.colorFijo || null, cp:i.colores || null,
+       pr:i.params || null, g:i.grupo || null}, tr(i))),
     ifc: items.filter(i=>i.expressID && tocado(i)).map(i=>Object.assign({id:i.expressID}, tr(i)))
   };
 }
@@ -2615,6 +2928,7 @@ function aplicarDiseno(d){
     if(entry){
       const it = place(entry, m);
       if(it && m.w) it.enPared = true;
+      if(it && m.g) it.grupo = m.g;
       if(it && m.c) pintarItem(it, m.c, null);
       if(it && m.cp) for(const k of Object.keys(m.cp)) pintarItem(it, m.cp[k], +k);
     } else perdidos++;

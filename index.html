@@ -1579,11 +1579,17 @@ renderer.domElement.addEventListener('pointermove', e=>{
   it.mesh.position.x = p.x + arrastre.dx;
   it.mesh.position.z = p.z + arrastre.dz;
   it.mesh.updateMatrixWorld(true);
+  const enGrupo = seleccion.length > 1;
   if(it.enPared){
     pegarAPared(it);                // se desliza por la pared, sin bajar
+  }else if(enGrupo){
+    // en grupo no se recalcula la altura: el de abajo haría de suelo del de arriba
+    // y el conjunto se iría subiendo solo a cada paso
+    it.mesh.position.y = antY;
+    it.mesh.updateMatrixWorld(true);
   }else{
     posarEnSuelo(it);
-    if(seleccion.length < 2) resolverChoques(it);   // en grupo, los choques descolocarían
+    resolverChoques(it);
     snapSelected(true);
   }
   moverCompañeros(it.mesh.position.x - antX, it.mesh.position.y - antY, it.mesh.position.z - antZ);
@@ -1919,7 +1925,7 @@ function girarSeleccion(dir){
   }else{
     selected.mesh.rotation.y += dir * Math.PI/4;
     selected.mesh.updateMatrixWorld(true);
-    if(selected.isFurniture){ posarEnSuelo(selected); resolverChoques(selected); }
+    if(selected.isFurniture && !centroGiro){ posarEnSuelo(selected); resolverChoques(selected); }
   }
   sincronizarAristas(selected);
   showDims(selected); showProps(selected); updateMeasures();
@@ -2238,6 +2244,8 @@ gizmo.addEventListener('objectChange', ()=>{
   if(selected.isFurniture){
     if(selected.enPared){
       if(gizmo.mode === 'translate') pegarAPared(selected);
+    }else if(seleccion.length > 1){
+      // con varios elegidos, cada uno conserva su altura
     }else{
       if(gizmo.mode !== 'scale') posarEnSuelo(selected);
       resolverChoques(selected);
@@ -2249,6 +2257,11 @@ gizmo.addEventListener('objectChange', ()=>{
 });
 gizmo.addEventListener('mouseUp', ()=>{
   if(!selected) return;
+  if(selected.isFurniture && seleccion.length > 1){
+    sincronizarAristas(selected);
+    showDims(selected); showProps(selected); updateMeasures();
+    return;
+  }
   if(selected.isFurniture && selected.enPared){
     const alto = alturaColgado(selected);
     recomponerColgado(selected);

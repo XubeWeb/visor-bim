@@ -22,8 +22,7 @@ Visor web de modelos BIM. Carga un **IFC** exportado desde Revit directamente en
 Desde PowerShell, en la carpeta del repo:
 
 ```powershell
-.\cambiar-modelo.ps1 "C:
-uta\MiCasa.ifc"
+.\cambiar-modelo.ps1 "C:\ruta\MiCasa.ifc"
 ```
 
 Copia el IFC a `modelo/`, actualiza `modelo/modelos.json`, hace commit y publica.

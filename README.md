@@ -17,6 +17,12 @@ Visor web de modelos BIM. Carga un **IFC** exportado desde Revit directamente en
   carga de muebles propios en `.glb` / `.gltf`.
 - **Mover y girar** elementos con gizmo, con imán a muros a menos de 10 cm.
 
+## Modelo de ejemplo
+
+Al abrir la web se carga `modelo/Moradilla.ifc` (vivienda exportada desde Revit 2026, IFC2X3).
+Para abrir otro: `?ifc=ruta/al/modelo.ifc`. Para arrancar vacío con la maqueta de prueba: `?ifc=no`.
+También puedes arrastrar cualquier `.ifc` sobre la ventana; se lee en tu navegador, no se sube a ningún sitio.
+
 ## Uso
 
 Es un único `index.html` sin build. Ábrelo desde cualquier servidor estático:

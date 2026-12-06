@@ -986,7 +986,9 @@ function demo(){
 demo();
 buildCatalogUI();
 
-const qIfc = new URLSearchParams(location.search).get('ifc');
+// por defecto abre el modelo del repo; ?ifc=otro.ifc lo cambia, ?ifc=no lo salta
+const qParam = new URLSearchParams(location.search).get('ifc');
+const qIfc = qParam === null ? 'modelo/Moradilla.ifc' : (qParam === 'no' ? '' : qParam);
 if(qIfc){
   fetch(qIfc)
     .then(r=>{ if(!r.ok) throw new Error(r.status); return r.blob(); })

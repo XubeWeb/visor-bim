@@ -304,9 +304,22 @@ function route(file){
 }
 
 let ifcApi = null;
+let CODE2NAME = null;
+function typeName(api, mid, id){
+  try{
+    const code = api.GetLineType(mid, id);
+    if(CODE2NAME && CODE2NAME[code]) return CODE2NAME[code];
+    const n = api.GetNameFromTypeCode?.(code);
+    if(n) return n;
+  }catch(_){}
+  return 'IfcProduct';
+}
 async function getApi(){
   if(ifcApi) return ifcApi;
   const WebIFC = await import('web-ifc');
+  CODE2NAME = {};
+  for(const [k,v] of Object.entries(WebIFC))
+    if(typeof v === 'number' && /^IFC[A-Z0-9]+$/.test(k) && !(v in CODE2NAME)) CODE2NAME[v] = k;
   const api = new WebIFC.IfcAPI();
   api.SetWasmPath('https://unpkg.com/web-ifc@0.0.57/', true);
   await api.Init();
@@ -342,8 +355,7 @@ async function loadIFC(file){
     const tmp = new THREE.Matrix4();
     api.StreamAllMeshes(mid, (mesh)=>{
       const geoms = mesh.geometries, expressID = mesh.expressID;
-      let type = 'IfcProduct';
-      try{ type = api.GetNameFromTypeCode(api.GetLineType(mid, expressID)); }catch(_){}
+      const type = typeName(api, mid, expressID);
       const category = String(type).replace(/^IFC/i,'').replace(/_/g,' ');
 
       for(let i=0;i<geoms.size();i++){
@@ -374,8 +386,44 @@ async function loadIFC(file){
       }
     });
 
-    model.rotation.x = -Math.PI/2;      // IFC es Z arriba
+    // ¿qué eje es la vertical? Los forjados y techos son chapas planas:
+    // su dimensión menor marca el eje vertical. Si no hay, decide el conjunto.
+    const v3 = new THREE.Vector3();
+    let votoY = 0, votoZ = 0;
+    for(const it of items){
+      const bb = it.mesh.geometry.boundingBox; if(!bb) continue;
+      const plano = /slab|covering|roof|floor|ceiling/i.test(it.category);
+      if(!plano) continue;
+      bb.getSize(v3);
+      if(v3.y < v3.x && v3.y < v3.z) votoY++;
+      else if(v3.z < v3.x && v3.z < v3.y) votoZ++;
+    }
+    if(votoY === 0 && votoZ === 0){
+      const tot = new THREE.Box3().setFromObject(model).getSize(v3.clone());
+      if(tot.z < tot.y) votoZ = 1; else votoY = 1;
+    }
+    if(votoZ >= votoY) model.rotation.x = -Math.PI/2;   // IFC clásico, Z arriba
     model.updateMatrixWorld(true);
+
+    // unidades: se decide por el tamaño mediano de pieza (un muro mide ~3 m, no ~3000)
+    const tmpV = new THREE.Vector3();
+    const diag = items.map(i=>i.mesh.geometry.boundingBox ? i.mesh.geometry.boundingBox.getSize(tmpV).length() : 0)
+                      .filter(v=>v>0).sort((a,b)=>a-b);
+    const medSize = diag[Math.floor(diag.length/2)] || 1;
+    const unit = medSize > 300 ? .001 : medSize > 30 ? .01 : 1;
+    if(unit !== 1){ model.scale.setScalar(unit); model.updateMatrixWorld(true); }
+
+    // cotas de nivel: elige la escala que las acerca a la altura real del modelo
+    const H = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3()).y || 1;
+    const maxE = storeys.reduce((m,st)=>Math.max(m, Math.abs(st.elev)), 0);
+    if(maxE > 0){
+      let k = 1, err = Infinity;
+      for(const c of [1, .01, .001]){
+        const e = Math.abs(maxE*c - H);
+        if(e < err){ err = e; k = c; }
+      }
+      if(k !== 1) storeys.forEach(st=>st.elev *= k);
+    }
     assignLevels(storeys);
     finishModel(file.name);
   }catch(err){
@@ -459,8 +507,23 @@ function assignLevels(storeys){
 }
 
 /* ============================================== encuadre y filtros */
+function robustBox(){
+  const boxes = items.filter(i=>i.mesh.visible).map(i=>new THREE.Box3().setFromObject(i.mesh));
+  if(boxes.length < 8) return new THREE.Box3().setFromObject(model);
+  const cs = boxes.map(b=>b.getCenter(new THREE.Vector3()));
+  const med = ax => { const v = cs.map(c=>c[ax]).sort((a,b)=>a-b); return v[v.length>>1]; };
+  const c0 = new THREE.Vector3(med('x'), med('y'), med('z'));
+  const d = cs.map(c=>c.distanceTo(c0)).sort((a,b)=>a-b);
+  const cut = Math.max(d[Math.floor(d.length*.95)] * 2.5, 5);
+  const bb = new THREE.Box3();
+  let fuera = 0;
+  boxes.forEach((b,i)=>{ if(cs[i].distanceTo(c0) <= cut) bb.union(b); else fuera++; });
+  if(fuera) console.info('Encuadre: '+fuera+' piezas lejanas ignoradas');
+  return bb.isEmpty() ? new THREE.Box3().setFromObject(model) : bb;
+}
+
 function finishModel(name){
-  bbox = new THREE.Box3().setFromObject(model);
+  bbox = robustBox();
   const size = bbox.getSize(new THREE.Vector3()), c = bbox.getCenter(new THREE.Vector3());
   const r = Math.max(size.x,size.y,size.z) || 10;
   controls.target.copy(c);
@@ -480,6 +543,7 @@ function finishModel(name){
   applyLook();
   document.getElementById('clip').value = 1; updateClip();
   updateAreas();
+  window.__viewer = {items, model, camera, controls, get bbox(){return bbox;}};
   toast(name + ' · ' + items.length + ' piezas');
 }
 
@@ -921,6 +985,14 @@ function demo(){
 }
 demo();
 buildCatalogUI();
+
+const qIfc = new URLSearchParams(location.search).get('ifc');
+if(qIfc){
+  fetch(qIfc)
+    .then(r=>{ if(!r.ok) throw new Error(r.status); return r.blob(); })
+    .then(b=>loadIFC(new File([b], qIfc.split('/').pop())))
+    .catch(e=>toast('No se pudo descargar '+qIfc+': '+e.message));
+}
 
 /* ============================================== loop */
 addEventListener('resize', ()=>{

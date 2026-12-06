@@ -2344,31 +2344,46 @@ const altoCocina = (ancho)=>[
 const tirador = (ancho,z,y)=>[B(Math.min(.3,ancho*.5),.015,.015, 0,y,z, PAL.metal)];
 
 /* ------- sofás a medida -------
-   Un cuerpo de sofá del que cuelgan la chaise longue o el ala de la rinconera. */
-const patasRect = (w,d,cx,cz)=>[
+   Las cotas son las que se hablan con un tapicero: ancho de cuerpo, fondo,
+   altura de sentada, altura total del respaldo y ancho de brazo. Los cojines
+   se reparten solos en tramos de unos 70 cm. */
+const patasRect = (w,d,cx,cz,h=.14)=>[
   [-1,-1],[1,-1],[-1,1],[1,1]
-].map(([sx,sz])=>B(.07,.14,.07, cx + sx*(w/2-.09), .07, cz + sz*(d/2-.09), PAL.maderaOsc));
+].map(([sx,sz])=>B(.07,h,.07, cx + sx*(w/2-.09), h/2, cz + sz*(d/2-.09), PAL.maderaOsc));
 
-function sofaBase(plazas, fondo, brazos, cx = 0){
-  const W = plazas*.70, F = fondo, zAtras = -F/2;
-  const izq = brazos === 'los dos' || brazos === 'solo izq.';
-  const der = brazos === 'los dos' || brazos === 'solo der.';
+function sofaBase(m, cx = 0){
+  const A = m.ancho, F = m.fondo, HA = m.asiento, HT = m.alto;
+  const BR = m.brazo || 0, izq = m.brazoIzq !== false, der = m.brazoDer !== false;
+  const zAtras = -F/2, hPata = .14;
+  const hBase = HA - .16;                               // lo que sube el armazón
   const piezas = [
-    RB(W,.28,F, cx,.21,0, PAL.telaCal, .06),                       // base
-    RB(W,.45,.22, cx,.52, zAtras+.11, PAL.telaCal, .07)            // respaldo
-  ];
-  const hueco = W - (izq?.22:0) - (der?.22:0);
-  const anchoCojin = hueco/plazas;
-  for(let i=0;i<plazas;i++){
-    const x = cx - hueco/2 + anchoCojin*(i+.5) + (izq?.11:0) - (der?.11:0);
-    piezas.push(RB(anchoCojin-.03,.15,F-.26, x,.42, .06, PAL.tela, .06));      // asiento
-    piezas.push(RB(anchoCojin-.05,.38,.14, x,.58, zAtras+.21, PAL.tela, .06)); // cojín
+    B(A,.07,.07, cx,0,0, PAL.maderaOsc).translate ? null : null
+  ].filter(Boolean);
+
+  piezas.push(RB(A, hBase - hPata, F, cx, hPata + (hBase-hPata)/2, 0, PAL.telaCal, .05));
+  piezas.push(...patasRect(A, F, cx, 0, hPata));
+  // respaldo: desde la base hasta la altura total
+  piezas.push(RB(A, HT - hBase, .20, cx, (hBase + HT)/2, zAtras + .10, PAL.telaCal, .07));
+
+  const anchoBrazos = (izq?BR:0) + (der?BR:0);
+  const hueco = Math.max(.40, A - anchoBrazos);
+  const n = Math.max(1, Math.round(hueco/.70));
+  const paso = hueco/n;
+  const x0 = cx - A/2 + (izq?BR:0);
+  for(let i=0;i<n;i++){
+    const x = x0 + paso*(i+.5);
+    piezas.push(RB(paso-.03,.16, F-.28, x, HA - .08, .07, PAL.tela, .06));          // asiento
+    piezas.push(RB(paso-.05, Math.max(.22, HT-HA-.10), .14,
+                   x, HA + (HT-HA)/2 + .02, zAtras+.20, PAL.tela, .06));            // cojín
   }
-  if(izq) piezas.push(RB(.22,.34,F, cx - W/2 + .11,.45,0, PAL.telaCal, .08));
-  if(der) piezas.push(RB(.22,.34,F, cx + W/2 - .11,.45,0, PAL.telaCal, .08));
-  piezas.push(...patasRect(W, F, cx, 0));
+  if(BR > 0){
+    const hBrazo = Math.min(HT - .08, HA + .22);
+    if(izq) piezas.push(RB(BR, hBrazo - hPata, F, cx - A/2 + BR/2, hPata + (hBrazo-hPata)/2, 0, PAL.telaCal, .07));
+    if(der) piezas.push(RB(BR, hBrazo - hPata, F, cx + A/2 - BR/2, hPata + (hBrazo-hPata)/2, 0, PAL.telaCal, .07));
+  }
   return piezas;
 }
+const anchoBrazo = v => v === 'sin brazo' ? 0 : parseInt(v,10)/100;
 
 const legs = (w,d,h,c,t=.07)=>{
   const o = [];
@@ -2442,61 +2457,80 @@ const CATALOG = [
 
    return p;
  }},
- {room:'Salón', name:'Sofá a medida', dim:'a tu gusto',
+ {room:'Salón', name:'Sofá a medida', dim:'tus cotas',
   params:[
-    {k:'plazas', label:'Plazas',    min:2,   max:5,   paso:1,   val:3},
-    {k:'fondo',  label:'Fondo',     min:.85, max:1.10,paso:.05, val:.95, metros:true},
-    {k:'brazos', label:'Brazos',    ops:['los dos','ninguno','solo izq.','solo der.'], val:'los dos'}
+    {k:'ancho',   label:'Ancho',        min:1.20, max:4.00, paso:.05, val:2.10, metros:true},
+    {k:'fondo',   label:'Fondo',        min:.80,  max:1.15, paso:.05, val:.95,  metros:true},
+    {k:'asiento', label:'Alto asiento', min:.36,  max:.52,  paso:.01, val:.43,  metros:true},
+    {k:'alto',    label:'Alto total',   min:.65,  max:1.05, paso:.05, val:.85,  metros:true},
+    {k:'brazo',   label:'Brazo',        ops:['20 cm','15 cm','25 cm','30 cm','sin brazo'], val:'20 cm'}
   ],
-  build:(p)=> sofaBase(p.plazas, p.fondo, p.brazos)},
+  build:(p)=> sofaBase({ancho:p.ancho, fondo:p.fondo, asiento:p.asiento, alto:p.alto,
+                        brazo:anchoBrazo(p.brazo)})},
 
- {room:'Salón', name:'Sofá chaise longue', dim:'chaise a elegir',
+ {room:'Salón', name:'Sofá chaise longue', dim:'tus cotas',
   params:[
-    {k:'plazas', label:'Plazas',    min:2,   max:5,   paso:1,   val:3},
-    {k:'chaise', label:'Chaise',    min:1.30,max:2.20,paso:.05, val:1.60, metros:true},
-    {k:'fondo',  label:'Fondo',     min:.85, max:1.10,paso:.05, val:.95, metros:true},
-    {k:'lado',   label:'Chaise a la',ops:['derecha','izquierda'], val:'derecha'}
+    {k:'ancho',   label:'Ancho cuerpo',  min:1.20, max:3.60, paso:.05, val:2.10, metros:true},
+    {k:'chaise',  label:'Largo chaise',  min:1.20, max:2.20, paso:.05, val:1.60, metros:true},
+    {k:'anchoCh', label:'Ancho chaise',  min:.70,  max:1.20, paso:.05, val:.90,  metros:true},
+    {k:'fondo',   label:'Fondo',         min:.80,  max:1.15, paso:.05, val:.95,  metros:true},
+    {k:'asiento', label:'Alto asiento',  min:.36,  max:.52,  paso:.01, val:.43,  metros:true},
+    {k:'alto',    label:'Alto total',    min:.65,  max:1.05, paso:.05, val:.85,  metros:true},
+    {k:'brazo',   label:'Brazo',         ops:['20 cm','15 cm','25 cm','30 cm','sin brazo'], val:'20 cm'},
+    {k:'lado',    label:'Chaise a la',   ops:['derecha','izquierda'], val:'derecha'}
   ],
   build:(p)=>{
-    const der = p.lado === 'derecha', W = p.plazas*.70, F = p.fondo, CH = .88, L = p.chaise;
-    const total = W + CH, sx = der ? 1 : -1;
-    const xCu = sx * (-total/2 + W/2);          // centro del cuerpo
-    const xCh = sx * ( total/2 - CH/2);         // centro de la chaise
-    const zAtras = -F/2;
-    return [
-      ...sofaBase(p.plazas, F, der ? 'solo izq.' : 'solo der.', xCu),
-      // chaise: asiento largo, respaldo corrido por fuera y sin brazo delante
-      RB(CH,.28,L, xCh,.21, zAtras + L/2, PAL.telaCal, .06),
-      RB(CH-.06,.14,L-.08, xCh,.42, zAtras + L/2 + .01, PAL.tela, .07),
-      RB(.20,.42,L, xCh + sx*(CH/2-.10),.47, zAtras + L/2, PAL.telaCal, .07),
-      RB(W*0+CH,.45,.20, xCh,.50, zAtras+.10, PAL.telaCal, .07),
-      ...patasRect(CH, L, xCh, zAtras + L/2)
-    ];
+    const der = p.lado === 'derecha', sx = der ? 1 : -1;
+    const BR = anchoBrazo(p.brazo), CH = p.anchoCh, L = p.chaise, F = p.fondo;
+    const total = p.ancho + CH;
+    const xCu = sx * (-total/2 + p.ancho/2);
+    const xCh = sx * ( total/2 - CH/2);
+    const zAtras = -F/2, hPata = .14, hBase = p.asiento - .16;
+    const piezas = sofaBase({
+      ancho:p.ancho, fondo:F, asiento:p.asiento, alto:p.alto, brazo:BR,
+      brazoIzq: !der, brazoDer: der          // el brazo va por fuera, lejos de la chaise
+    }, xCu);
+    // la chaise: asiento corrido, respaldo por fuera y nada por delante
+    piezas.push(RB(CH, hBase - hPata, L, xCh, hPata + (hBase-hPata)/2, zAtras + L/2, PAL.telaCal, .05));
+    piezas.push(...patasRect(CH, L, xCh, zAtras + L/2, hPata));
+    piezas.push(RB(CH-.06,.16, L-.10, xCh, p.asiento - .08, zAtras + L/2, PAL.tela, .07));
+    piezas.push(RB(CH,  p.alto - hBase, .20, xCh, (hBase + p.alto)/2, zAtras + .10, PAL.telaCal, .07));
+    if(BR > 0)
+      piezas.push(RB(BR, Math.min(p.alto,.65) - hPata, L,
+                     xCh + sx*(CH/2 - BR/2), hPata + (Math.min(p.alto,.65)-hPata)/2,
+                     zAtras + L/2, PAL.telaCal, .07));
+    return piezas;
   }},
 
- {room:'Salón', name:'Sofá rinconera', dim:'en L, a elegir',
+ {room:'Salón', name:'Sofá rinconera', dim:'en L, tus cotas',
   params:[
-    {k:'plazas', label:'Lado largo', min:2, max:5, paso:1, val:3},
-    {k:'corto',  label:'Lado corto', min:1.50, max:2.80, paso:.10, val:2.00, metros:true},
-    {k:'fondo',  label:'Fondo',      min:.85, max:1.10, paso:.05, val:.95, metros:true},
-    {k:'lado',   label:'Esquina a la', ops:['derecha','izquierda'], val:'derecha'}
+    {k:'ancho',   label:'Lado largo',   min:1.60, max:4.00, paso:.05, val:2.60, metros:true},
+    {k:'corto',   label:'Lado corto',   min:1.40, max:3.20, paso:.05, val:2.00, metros:true},
+    {k:'fondo',   label:'Fondo',        min:.80,  max:1.15, paso:.05, val:.95,  metros:true},
+    {k:'asiento', label:'Alto asiento', min:.36,  max:.52,  paso:.01, val:.43,  metros:true},
+    {k:'alto',    label:'Alto total',   min:.65,  max:1.05, paso:.05, val:.85,  metros:true},
+    {k:'brazo',   label:'Brazo',        ops:['20 cm','15 cm','25 cm','sin brazo'], val:'20 cm'},
+    {k:'lado',    label:'Esquina a la', ops:['derecha','izquierda'], val:'derecha'}
   ],
   build:(p)=>{
-    const der = p.lado === 'derecha', W = p.plazas*.70, F = p.fondo, C = p.corto, sx = der ? 1 : -1;
-    const total = W + F;
-    const xCu = sx * (-total/2 + W/2);
+    const der = p.lado === 'derecha', sx = der ? 1 : -1;
+    const BR = anchoBrazo(p.brazo), F = p.fondo, C = p.corto;
+    const total = p.ancho + F;
+    const xCu = sx * (-total/2 + p.ancho/2);
     const xAla = sx * ( total/2 - F/2);
-    const zAtras = -F/2;
-    return [
-      ...sofaBase(p.plazas, F, der ? 'solo izq.' : 'ninguno', xCu),
-      // ala: gira 90 grados, con su respaldo contra el lado de fuera
-      RB(F,.28,C, xAla,.21, zAtras + C/2, PAL.telaCal, .06),
-      RB(F-.10,.15,C-.14, xAla,.42, zAtras + C/2, PAL.tela, .07),
-      RB(.22,.45,C, xAla + sx*(F/2-.11),.52, zAtras + C/2, PAL.telaCal, .07),
-      RB(F,.30,.22, xAla,.44, zAtras + C - .11, PAL.telaCal, .07),
-      ...patasRect(F, C, xAla, zAtras + C/2)
-    ];
+    const zAtras = -F/2, hPata = .14, hBase = p.asiento - .16;
+    const piezas = sofaBase({
+      ancho:p.ancho, fondo:F, asiento:p.asiento, alto:p.alto, brazo:BR,
+      brazoIzq: !der, brazoDer: der
+    }, xCu);
+    piezas.push(RB(F, hBase - hPata, C, xAla, hPata + (hBase-hPata)/2, zAtras + C/2, PAL.telaCal, .05));
+    piezas.push(...patasRect(F, C, xAla, zAtras + C/2, hPata));
+    piezas.push(RB(F-.10,.16, C-.14, xAla, p.asiento - .08, zAtras + C/2, PAL.tela, .07));
+    piezas.push(RB(.20, p.alto - hBase, C, xAla + sx*(F/2-.10), (hBase + p.alto)/2, zAtras + C/2, PAL.telaCal, .07));
+    piezas.push(RB(F, p.alto - hBase, .20, xAla, (hBase + p.alto)/2, zAtras + C - .10, PAL.telaCal, .07));
+    return piezas;
   }},
+
  {room:'Salón', name:'Mesa centro', dim:'1,10 × 0,60', build:()=>[
    B(1.1,.05,.6, 0,.4,0, PAL.madera), ...legs(1.1,.6,.38,PAL.maderaOsc,.06),
    B(1,.03,.5, 0,.2,0, PAL.crema)]},

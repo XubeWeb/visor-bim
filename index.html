@@ -120,6 +120,18 @@
   }
   .spin button:hover{background:var(--accent);color:#fff}
   .spin button:disabled{opacity:.4;cursor:default}
+  .paleta{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;margin:6px 0 4px}
+  .paleta button{
+    aspect-ratio:1;border:1px solid rgba(40,48,66,.18);border-radius:6px;cursor:pointer;padding:0
+  }
+  .paleta button:hover{transform:scale(1.12);border-color:var(--ink)}
+  .paleta button.sel{outline:2px solid var(--accent);outline-offset:1px}
+  .colorlibre{display:flex;align-items:center;gap:7px;margin-top:4px;font-size:11.5px;color:var(--ink-soft)}
+  .colorlibre input[type=color]{
+    width:34px;height:26px;padding:0;border:1px solid var(--line);border-radius:7px;background:none;cursor:pointer
+  }
+  .modopint{margin-top:6px}
+  .modopint.activo{background:var(--accent);color:#fff;border-color:var(--accent)}
   #panelToggle{display:none}
   #barra{display:none}
 
@@ -208,6 +220,10 @@
   </div>
 
   <h2>Muebles</h2>
+  <div class="seg" style="margin-bottom:7px">
+    <button id="ifcMueblesOn" class="on">Con los del plano</button>
+    <button id="ifcMueblesOff">Vacío para amueblar</button>
+  </div>
   <div id="catalog"></div>
 
   <h2>Mis diseños</h2>
@@ -300,6 +316,7 @@
     <button id="lockBtn" title="Permitir mover este elemento">🔒</button>
   </div>
   <div id="dims"></div>
+  <div id="color"></div>
   <details id="tech"><summary>Datos técnicos</summary><div id="props"></div></details>
 </div>
 
@@ -496,6 +513,7 @@ function applyLook(){
     let c = targetColor(it);
     if(style==='blanco') c = new THREE.Color('#eef0f3');
     else { const hsl={}; c.getHSL(hsl); c.setHSL(hsl.h, hsl.s*st.satur, Math.min(.93, hsl.l*1.03)); }
+    if(it.colorFijo && !it.vcol){ c = new THREE.Color(it.colorFijo); }
     if(it.vcol){
       const plain = (style==='blanco' || colorBy==='uniform');
       m.vertexColors = !plain;
@@ -921,6 +939,17 @@ function marcarVista(planta){
 btnPlanta.onclick = ()=>{ ponerVista(.04);  marcarVista(true);  toast('Vista de planta'); };
 btn3D.onclick     = ()=>{ ponerVista(.95);  marcarVista(false); toast('Vista en 3D'); };
 
+const bOn = document.getElementById('ifcMueblesOn'), bOff = document.getElementById('ifcMueblesOff');
+function mueblesDelPlano(on){
+  bOn.className = on ? 'on' : '';
+  bOff.className = on ? '' : 'on';
+  setVisible(i=>i.expressID && /furnishing|furniture|sanitary/i.test(i.category), on);
+  if(selected && !selected.mesh.visible) select(null);
+  toast(on ? 'Se ven los muebles que trae el modelo' : 'Modelo vacío: amuéblalo a tu gusto');
+}
+bOn.onclick  = ()=> mueblesDelPlano(true);
+bOff.onclick = ()=> mueblesDelPlano(false);
+
 const optArea = document.getElementById('optArea');
 const btnMedOn = document.getElementById('medOn'), btnMedOff = document.getElementById('medOff');
 function marcarMedidas(on){
@@ -1078,7 +1107,7 @@ function highlight(it,on){
   it.mesh.material.emissive = on ? HL.clone().multiplyScalar(.4) : new THREE.Color(0,0,0);
   it.mesh.material.needsUpdate = true;
 }
-function pick(ev){
+function pick(ev, devolverHit){
   const r = renderer.domElement.getBoundingClientRect();
   const m = new THREE.Vector2(((ev.clientX-r.left)/r.width)*2-1, -((ev.clientY-r.top)/r.height)*2+1);
   raycaster.setFromCamera(m, camera); raycaster.far = Infinity;
@@ -1090,15 +1119,24 @@ function pick(ev){
     if(h.point.y > clipPlane.constant + 1e-4) continue;
     const recortado = it.planoSims && it.mesh.material.clippingPlanes?.length === 2;
     if(recortado && h.point.y > it.planoSims.constant + 1e-4) continue;
-    return it;
+    return devolverHit ? {it, hit:h} : it;
   }
   return null;
 }
+function pickHit(ev){ return pick(ev, true); }
 renderer.domElement.addEventListener('pointerdown', e=>{ e.target._dx=[e.clientX,e.clientY]; });
 renderer.domElement.addEventListener('pointerup', e=>{
   if(e.button!==0) return;
   const d = e.target._dx;
   if(d && (Math.abs(d[0]-e.clientX)>4 || Math.abs(d[1]-e.clientY)>4)) return;
+  if(pintarPorPartes && colorPendiente && selected){
+    const h = pickHit(e);
+    if(h && h.it === selected && selected.rangos){
+      const v = h.hit.face ? h.hit.face.a : -1;
+      const idx = selected.rangos.findIndex(([a,b])=> v >= a && v < b);
+      if(idx >= 0){ pintarItem(selected, colorPendiente, idx); return; }
+    }
+  }
   select(pick(e));
 });
 renderer.domElement.addEventListener('dblclick', e=>{
@@ -1113,12 +1151,12 @@ function select(it){
   if(selected) highlight(selected,false);
   selected = it;
   const panel = document.getElementById('right');
-  if(!it){ gizmo.detach(); panel.style.display='none'; clearGroup(measure); return; }
+  if(!it){ gizmo.detach(); panel.style.display='none'; clearGroup(measure); document.getElementById('color').innerHTML=''; return; }
   highlight(it,true);
   panel.style.display='block';
   document.getElementById('selName').textContent = it.category.replace(/^Mueble · /,'');
   aplicarCandado(it);
-  showDims(it); showProps(it); updateMeasures();
+  showDims(it); showColor(it); showProps(it); updateMeasures();
 }
 
 const lockBtn = document.getElementById('lockBtn');
@@ -1163,7 +1201,7 @@ lockBtn.onclick = ()=>{
   if(!selected) return;
   selected.locked = !selected.locked;
   aplicarCandado(selected);
-  showDims(selected);
+  showDims(selected); showColor(selected);
   toast(selected.locked ? 'Elemento fijado' : 'Ya puedes moverlo y estirarlo');
 };
 
@@ -1192,6 +1230,72 @@ function estirar(it, eje, valor){
 
 const PASO_CM = .05;                       // las flechas van de 5 en 5 cm, siempre redondo
 const aPaso = v => Math.max(PASO_CM, Math.round(v / PASO_CM) * PASO_CM);
+
+/* ---------------- color: paleta de tonos de mueble, o el que quieras ---------------- */
+const COLORES = [
+  ['#d9b382','roble claro'], ['#b98f5e','roble'], ['#8a5f3c','nogal'], ['#5b4130','wengué'],
+  ['#f2f3f5','blanco'], ['#e8e2d6','hueso'], ['#ccd1d8','gris claro'], ['#98a0aa','gris'],
+  ['#4a5058','antracita'], ['#2b2f36','negro'], ['#d9c7ae','beige'], ['#c9b291','arena'],
+  ['#9bb49a','salvia'], ['#4f6f55','verde bosque'], ['#7e9bc0','azul'], ['#3b4e6b','azul marino'],
+  ['#d6a63f','mostaza'], ['#c4663b','terracota'], ['#e2702c','naranja'], ['#7d3b44','burdeos'],
+  ['#dfb3b3','rosa'], ['#c6cad1','acero'], ['#c9a95f','latón'], ['#b87243','cobre']
+];
+let pintarPorPartes = false;
+
+function pintarItem(it, hex, parte){
+  const col = new THREE.Color(hex);
+  if(it.vcol && it.mesh.geometry.attributes.color){
+    const attr = it.mesh.geometry.attributes.color;
+    const rangos = it.rangos || [[0, attr.count]];
+    const lista = (parte != null && rangos[parte]) ? [rangos[parte]] : rangos;
+    for(const [a,b] of lista)
+      for(let i=a;i<b;i++) attr.setXYZ(i, col.r, col.g, col.b);
+    attr.needsUpdate = true;
+    it.colores = it.colores || {};
+    if(parte != null) it.colores[parte] = hex; else { it.colores = {}; it.colorFijo = hex; }
+  }else{
+    it.colorFijo = hex;
+    it.baseColor = col.clone();
+  }
+  applyLook();
+}
+
+function restaurarColores(it){
+  if(it.colorFijo) pintarItem(it, it.colorFijo, null);
+  if(it.colores) for(const k of Object.keys(it.colores)) pintarItem(it, it.colores[k], +k);
+}
+
+function showColor(it){
+  const box = document.getElementById('color');
+  if(it.locked){ box.innerHTML = ''; return; }
+  box.innerHTML =
+    '<h2 style="margin:12px 0 2px">Color</h2>' +
+    '<div class="paleta">' + COLORES.map(([hex,nom])=>
+      `<button data-hex="${hex}" style="background:${hex}" title="${nom}"></button>`).join('') + '</div>' +
+    '<div class="colorlibre"><input type="color" id="colorLibre" value="#b98f5e">cualquier color</div>' +
+    (it.vcol ? `<button class="mini modopint${pintarPorPartes?' activo':''}" id="btnPartes">` +
+       (pintarPorPartes ? '● Pintando una sola pieza' : 'Pintar solo una pieza del mueble') + '</button>' : '');
+
+  box.querySelectorAll('.paleta button').forEach(b=>{
+    b.onclick = ()=>{
+      if(pintarPorPartes && it.vcol){ colorPendiente = b.dataset.hex; toast('Toca la cara del mueble que quieras pintar'); }
+      else pintarItem(it, b.dataset.hex, null);
+    };
+  });
+  const libre = box.querySelector('#colorLibre');
+  if(libre) libre.oninput = ()=>{
+    if(pintarPorPartes && it.vcol) colorPendiente = libre.value;
+    else pintarItem(it, libre.value, null);
+  };
+  const bp = box.querySelector('#btnPartes');
+  if(bp) bp.onclick = ()=>{
+    pintarPorPartes = !pintarPorPartes;
+    if(!pintarPorPartes) colorPendiente = null;
+    showColor(it);
+    toast(pintarPorPartes ? 'Elige un color y toca la pieza a pintar' : 'Vuelve a pintarse el mueble entero');
+  };
+}
+let colorPendiente = null;
 
 function showDims(it){
   const box = document.getElementById('dims');
@@ -1372,6 +1476,18 @@ const SP = (r,x,y,z,c)=>{
   const g = new THREE.SphereGeometry(r,10,8);
   g.translate(x,y,z); return paint(g,c);
 };
+/* piezas repetidas de cocina: medidas estándar (bajo 86 cm, fondo 58; alto 72 x 35) */
+const bajoCocina = (ancho)=>[
+  B(ancho,.12,.52, 0,.06,-.03, PAL.oscuro),                 // zócalo retranqueado
+  B(ancho,.70,.58, 0,.47,0, PAL.blanco),                    // cuerpo
+  B(ancho+.03,.04,.60, 0,.84,0, PAL.gris)                   // encimera
+];
+const altoCocina = (ancho)=>[
+  B(ancho,.72,.35, 0,.36,0, PAL.blanco),
+  B(ancho-.02,.70,.012, 0,.36,.176, PAL.crema)
+];
+const tirador = (ancho,z,y)=>[B(Math.min(.3,ancho*.5),.015,.015, 0,y,z, PAL.metal)];
+
 const legs = (w,d,h,c,t=.07)=>{
   const o = [];
   for(const sx of [-1,1]) for(const sz of [-1,1])
@@ -1469,6 +1585,40 @@ const CATALOG = [
    B(.36,.4,.5, 0,.2,.05, PAL.blanco), CY(.18,.12, 0,.42,.08, PAL.blanco),
    B(.38,.55,.18, 0,.5,-.24, PAL.blanco)]},
 
+ {room:'Cocina a medida', name:'Bajo 1 cajón', dim:'0,60 × 0,58', build:()=>[
+   ...bajoCocina(.6), ...tirador(.6,.30,.52)]},
+ {room:'Cocina a medida', name:'Bajo 3 cajones', dim:'0,60 × 0,58', build:()=>[
+   ...bajoCocina(.6),
+   ...[0,1,2].map(i=>B(.54,.015,.01, 0,.30+i*.22,.291, PAL.gris)),
+   ...[0,1,2].flatMap(i=>tirador(.6,.30,.30+i*.22))]},
+ {room:'Cocina a medida', name:'Bajo puerta', dim:'0,60 × 0,58', build:()=>[
+   ...bajoCocina(.6), B(.012,.5,.012, .22,.52,.30, PAL.metal)]},
+ {room:'Cocina a medida', name:'Bajo 2 puertas', dim:'0,90 × 0,58', build:()=>[
+   ...bajoCocina(.9),
+   B(.006,.6,.012, -.002,.45,.293, PAL.gris),
+   B(.012,.5,.012, -.06,.52,.30, PAL.metal), B(.012,.5,.012, .06,.52,.30, PAL.metal)]},
+ {room:'Cocina a medida', name:'Bajo fregadero', dim:'0,60 × 0,58', build:()=>[
+   ...bajoCocina(.6),
+   B(.44,.03,.38, 0,.885,-.02, PAL.metal), B(.40,.10,.34, 0,.84,-.02, PAL.cromo),
+   CY(.018,.26, 0,1.0,-.19, PAL.cromo), B(.012,.5,.012, 0,.52,.30, PAL.metal)]},
+ {room:'Cocina a medida', name:'Placa de fuegos', dim:'0,60 × 0,52', build:()=>[
+   B(.58,.04,.50, 0,.02,0, PAL.oscuro),
+   ...[[-.14,-.12],[.14,-.12],[-.14,.13],[.14,.13]].map(([x,z])=>CY(.075,.012, x,.046,z, PAL.gris, 18)),
+   B(.1,.012,.04, .24,.046,.18, PAL.cromo)]},
+ {room:'Cocina a medida', name:'Alto puerta', dim:'0,60 × 0,35', montaje:1.45, build:()=>[
+   ...altoCocina(.6), B(.012,.4,.012, .22,.36,.18, PAL.metal)]},
+ {room:'Cocina a medida', name:'Alto 2 puertas', dim:'0,90 × 0,35', montaje:1.45, build:()=>[
+   ...altoCocina(.9),
+   B(.012,.4,.012, -.06,.36,.18, PAL.metal), B(.012,.4,.012, .06,.36,.18, PAL.metal)]},
+ {room:'Cocina a medida', name:'Campana', dim:'0,60 × 0,45', montaje:1.55, build:()=>[
+   B(.6,.12,.45, 0,.06,0, PAL.cromo),
+   B(.56,.02,.41, 0,.005,0, PAL.gris),
+   B(.26,.55,.26, 0,.38,-.05, PAL.cromo)]},
+ {room:'Cocina a medida', name:'Nevera alta', dim:'0,60 × 0,65', build:()=>[
+   B(.6,1.9,.65, 0,.95,0, PAL.cromo),
+   B(.58,.015,.01, 0,1.25,.331, PAL.gris),
+   B(.025,.5,.025, .24,1.55,.34, PAL.metal), B(.025,.3,.025, .24,1.0,.34, PAL.metal)]},
+
  {room:'Genéricos · estíralos', name:'Bloque', dim:'1,00 × 1,00', build:()=>[
    B(1,1,1, 0,.5,0, PAL.crema)]},
  {room:'Genéricos · estíralos', name:'Panel', dim:'1,00 × 0,10', build:()=>[
@@ -1483,10 +1633,18 @@ const CATALOG = [
 
 function buildPiece(entry){
   const parts = entry.build();
+  const rangos = [];                       // qué vértices son de cada pieza suelta
+  let off = 0;
+  for(const g of parts){
+    const n = g.attributes.position.count;
+    rangos.push([off, off + n]);
+    off += n;
+  }
   const geo = mergeGeometries(parts, false);
   parts.forEach(g=>g.dispose());
   geo.computeVertexNormals();
   geo.computeBoundingBox();
+  geo.userData.rangos = rangos;
   return geo;
 }
 
@@ -1621,7 +1779,8 @@ function place(entry, estado){
     category:'Mueble · '+entry.name,
     baseColor:new THREE.Color(PAL.madera), baseOpacity:1,
     isFurniture:true, vcol:true, locked:false,
-    fromCatalog:true, entryName:entry.name, puedePared: !!entry.pared
+    fromCatalog:true, entryName:entry.name, puedePared: !!entry.pared,
+    rangos: geo.userData.rangos
   });
   it.level = 0; it.levelName = entry.room;
 
@@ -1632,6 +1791,14 @@ function place(entry, estado){
   }else{
     const ap = puntoDeApoyo();
     it.mesh.position.set(ap.x, ap.y + .002, ap.z);
+    if(entry.montaje != null){
+      it.mesh.updateMatrixWorld(true);
+      const b = new THREE.Box3().setFromObject(it.mesh);
+      it.mesh.position.y += (sueloDe(b.min.y) + entry.montaje) - b.min.y;
+      it.mesh.updateMatrixWorld(true);
+      it.enPared = true;
+      if(!pegarAPared(it)) toast('Acércalo a una pared para que se cuelgue');
+    }
   }
   it.mesh.updateMatrixWorld(true);
   sincronizarAristas(it);
@@ -1658,18 +1825,21 @@ function sincronizarAristas(it){
 function buildCatalogUI(){
   const box = document.getElementById('catalog');
   box.innerHTML = '';
-  let room = null, grid = null;
+  const grupos = new Map();
   for(const e of CATALOG){
-    if(e.room !== room){
-      room = e.room;
-      const h = document.createElement('div'); h.className='room'; h.textContent = room;
-      box.appendChild(h);
-      grid = document.createElement('div'); grid.className='cat-grid'; box.appendChild(grid);
+    if(!grupos.has(e.room)) grupos.set(e.room, []);
+    grupos.get(e.room).push(e);
+  }
+  for(const [room, piezas] of grupos){
+    const h = document.createElement('div'); h.className='room'; h.textContent = room;
+    box.appendChild(h);
+    const grid = document.createElement('div'); grid.className='cat-grid'; box.appendChild(grid);
+    for(const e of piezas){
+      const b = document.createElement('button');
+      b.innerHTML = e.name + '<small>' + e.dim + ' m</small>';
+      b.onclick = ()=>place(e);
+      grid.appendChild(b);
     }
-    const b = document.createElement('button');
-    b.innerHTML = e.name + '<small>' + e.dim + ' m</small>';
-    b.onclick = ()=>place(e);
-    grid.appendChild(b);
   }
 }
 
@@ -1702,7 +1872,8 @@ function estadoActual(){
     fecha: new Date().toISOString(),
     modelo: (document.getElementById('modelSel') || {}).value || '',
     corte: +document.getElementById('clip').value,
-    muebles: items.filter(i=>i.fromCatalog).map(i=>Object.assign({e:i.entryName, w:!!i.enPared}, tr(i))),
+    muebles: items.filter(i=>i.fromCatalog).map(i=>Object.assign(
+      {e:i.entryName, w:!!i.enPared, c:i.colorFijo || null, cp:i.colores || null}, tr(i))),
     ifc: items.filter(i=>i.expressID && tocado(i)).map(i=>Object.assign({id:i.expressID}, tr(i)))
   };
 }
@@ -1712,7 +1883,12 @@ function aplicarDiseno(d){
   let perdidos = 0;
   for(const m of (d.muebles || [])){
     const entry = CATALOG.find(c=>c.name === m.e);
-    if(entry){ const it = place(entry, m); if(it && m.w) it.enPared = true; } else perdidos++;
+    if(entry){
+      const it = place(entry, m);
+      if(it && m.w) it.enPared = true;
+      if(it && m.c) pintarItem(it, m.c, null);
+      if(it && m.cp) for(const k of Object.keys(m.cp)) pintarItem(it, m.cp[k], +k);
+    } else perdidos++;
   }
   const porId = new Map(items.filter(i=>i.expressID).map(i=>[i.expressID, i]));
   for(const o of (d.ifc || [])){

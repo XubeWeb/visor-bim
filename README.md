@@ -12,7 +12,13 @@ Visor web de modelos BIM. Carga un **IFC** exportado desde Revit directamente en
   mientras muebles, suelos y escaleras se ven enteros. Interruptor sí/no y altura ajustable.
 - **Catálogo de muebles** paramétricos, incluidos genéricos (bloque, panel, tablero, cajón, cilindro)
   pensados para estirarlos hasta la pieza que necesites.
-- **Medidas editables**: ancho, fondo y alto del elemento seleccionado, en metros.
+- **Medidas editables**: ancho, fondo y alto del elemento seleccionado, en metros,
+  con flechas de 5 en 5 cm.
+- **Color** del mueble: 24 tonos de mobiliario, cualquier color libre, y pintado
+  pieza a pieza dentro del mismo mueble.
+- **Cocina a medida**: módulos bajos (cajones, puertas, fregadero), altos que se
+  cuelgan solos a 1,45 m, placa, campana y nevera.
+- **Muebles del plano**: se pueden apagar para amueblar la vivienda desde cero.
 - **Candado** por elemento: lo que viene del IFC nace fijo; ábrelo para mover o estirar.
 - **Diseños guardados** en el navegador, con exportar/importar a JSON.
 - **Estilos de vista**: maqueta suave, realista, blanco, rayos X, cómic.

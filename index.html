@@ -158,8 +158,15 @@
                 padding:3px 5px;border-radius:6px}
   .saved button:hover{color:var(--tinta);background:var(--accent-sv)}
 
-  .selhead{display:flex;align-items:center;gap:8px}
-  .selhead h1{flex:1;min-width:0}
+  .selhead{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:7px}
+  #right .mini,#right #lockBtn{padding:6px 8px}
+  .selhead button{flex:0 0 auto}
+  #right h1{
+    display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    padding-right:2px
+  }
+  #left .selhead{margin-top:0;flex-wrap:nowrap}
+  #left .selhead h1{flex:1;min-width:0}
   #lockBtn{
     border:1px solid var(--line2);background:var(--sup);border-radius:8px;cursor:pointer;
     font-size:13px;line-height:1;padding:7px 9px;transition:.12s;box-shadow:var(--s1)
@@ -301,7 +308,8 @@
     }
     #right h1{font-size:12.5px}
     #right .selhead{gap:5px}
-    #right .mini,#right #lockBtn{padding:5px 7px;font-size:11.5px}
+    #right .mini,#right #lockBtn{padding:5px 6px;font-size:11.5px}
+    #right .selhead{gap:4px}
     #right .ico{width:14px;height:14px}
     #right{width:min(224px, 64vw)}
     #right .dimgrid{gap:3px;margin:7px 0 0}
@@ -387,6 +395,12 @@
     <button id="ifcMueblesOff">Vacío para amueblar</button>
   </div>
   <div id="catalog"></div>
+
+  <h2>Deshacer</h2>
+  <div class="seg">
+    <button id="btnUndo">Deshacer</button>
+    <button id="btnRedo">Rehacer</button>
+  </div>
 
   <h2>Mis diseños</h2>
   <div class="row">
@@ -476,8 +490,8 @@
 </div>
 
 <div class="panel" id="right">
+  <h1 id="selName">Elemento</h1>
   <div class="selhead">
-    <h1 id="selName">Elemento</h1>
     <button id="rotL" class="mini" title="Girar 45° a la izquierda"><svg class="ico" viewBox="0 0 24 24"><path d="M4.4 11.4a7.7 7.7 0 1 1 1.7 7"/><polyline points="2.3 6.6 4.4 11.6 9.4 9.5"/></svg></button>
     <button id="rotR" class="mini" title="Girar 45° a la derecha"><svg class="ico flip" viewBox="0 0 24 24"><path d="M4.4 11.4a7.7 7.7 0 1 1 1.7 7"/><polyline points="2.3 6.6 4.4 11.6 9.4 9.5"/></svg></button>
     <button id="lockBtn" title="Permitir mover este elemento">🔒</button>
@@ -1542,6 +1556,7 @@ renderer.domElement.addEventListener('pointerdown', e=>{
   if(!h) return;
   const it = h.it;
   if(!it.isFurniture || it.locked) return;
+  apuntar();
   const yaElegido = seleccion.includes(it);
   if(!yaElegido) select(it, e.ctrlKey || e.metaKey);
   // si acaba de sumarse al conjunto, el que manda sigue siendo el primero
@@ -1671,7 +1686,7 @@ function select(it, aditivo){
     ajustarEncuadre();
   }
   document.getElementById('selName').textContent = nombreBonito(it);
-  delBtn.style.display   = it.fromCatalog ? 'flex' : 'none';
+  delBtn.style.display   = (it.fromCatalog || (it.expressID && it.isFurniture)) ? 'flex' : 'none';
   swapBtn.style.display  = (it.fromCatalog || (it.expressID && it.isFurniture)) ? 'flex' : 'none';
   multiBtn.style.display = it.isFurniture ? 'flex' : 'none';
   pintarChapa();
@@ -1713,6 +1728,7 @@ function pedirSustituto(it){
 }
 
 async function sustituirPor(entry){
+  apuntar();
   const viejo = sustituyendo;
   sustituyendo = null;
   pintarAvisoSwap();
@@ -1800,6 +1816,9 @@ function pintarChapa(){
   };
 }
 
+document.getElementById('btnUndo').onclick = ()=> deshacer();
+document.getElementById('btnRedo').onclick = ()=> rehacer();
+
 const cajaVolver = document.getElementById('volverPlano');
 function pintarVolver(){
   const n = items.filter(i=>i.sustituido).length;
@@ -1833,15 +1852,35 @@ swapBtn.onclick = ()=>{
 };
 
 const delBtn = document.getElementById('delBtn');
+function apartarDelPlano(it){
+  // la geometría del IFC no se destruye: se aparta y se puede recuperar
+  it.sustituido = true;
+  it.visible = false;
+  it.mesh.visible = false;
+  if(it.edges) it.edges.visible = false;
+  seleccion = seleccion.filter(x=>x !== it);
+  if(selected === it) selected = null;
+}
+
 delBtn.onclick = ()=>{
-  if(!selected || !selected.fromCatalog) return;
-  const lista = seleccion.filter(i=>i.fromCatalog);
+  if(!selected) return;
+  apuntar();
+  const lista = seleccion.filter(i=>i.fromCatalog || (i.expressID && i.isFurniture));
+  if(!lista.length) return;
+  const n = nombreBonito(selected) || 'el mueble';
   const cuantos = lista.length;
-  const n = selected.entryName || 'el mueble';
-  for(const it of lista) borrarItem(it);
+  let apartados = 0;
+  for(const it of lista){
+    if(it.fromCatalog) borrarItem(it);
+    else { apartarDelPlano(it); apartados++; }
+  }
   seleccion = [];
+  select(null);
   buildFilters();
-  toast(cuantos > 1 ? cuantos + ' muebles quitados' : n + ' quitado');
+  pintarVolver();
+  toast(cuantos > 1 ? cuantos + ' muebles quitados'
+        : apartados ? n + ' apartado · puedes recuperarlo'
+        : n + ' quitado');
 };
 
 const lockBtn = document.getElementById('lockBtn');
@@ -1859,6 +1898,7 @@ function configurarGizmo(){
 function girarSeleccion(dir){
   if(!selected) return;
   if(selected.locked){ toast('Abre el candado para girarlo'); return; }
+  apuntar();
   const centroGiro = seleccion.length > 1 ? centroSeleccion() : null;
   if(centroGiro){
     const ang = dir * Math.PI/4;
@@ -1948,6 +1988,7 @@ let pintarPorPartes = false;
 
 function pintarItem(it, hex, parte){
   const col = new THREE.Color(hex);
+  if(!apuntando) apuntar();
   if(it.vcol && it.mesh.geometry.attributes.color){
     const attr = it.mesh.geometry.attributes.color;
     const rangos = it.rangos || [[0, attr.count]];
@@ -2105,6 +2146,7 @@ function engancharAMedida(it, box){
   const defs = defsDe(it);
   const mover = (k, d)=>{
     const def = defs.find(x=>x.k === k); if(!def) return;
+    apuntar();
     const v = +(it.params[k] + d*def.paso).toFixed(2);
     it.params[k] = Math.min(def.max, Math.max(def.min, v));
     reconstruirPieza(it);
@@ -2125,6 +2167,7 @@ function engancharAMedida(it, box){
 /* un toque de flecha = 5 cm, y siempre cae en múltiplo de 5 cm */
 function pasoDim(it, eje, d){
   if(it.locked) return;
+  apuntar();
   const actual = tamLocal(it)[eje];
   const redondo = Math.round(actual / PASO_CM) * PASO_CM;
   const destino = aPaso(Math.abs(redondo - actual) > 1e-4 && d > 0 ? redondo : redondo + d * PASO_CM);
@@ -2167,6 +2210,7 @@ function recomponerColgado(it){
 }
 let antesGizmo = null;
 gizmo.addEventListener('mouseDown', ()=>{
+  apuntar();
   antesGizmo = selected
     ? {p: selected.mesh.position.clone(), ry: selected.mesh.rotation.y, c: centroSeleccion()}
     : null;
@@ -2222,6 +2266,8 @@ gizmo.addEventListener('mouseUp', ()=>{
 
 addEventListener('keydown', e=>{
   const k = e.key.toLowerCase();
+  if((e.ctrlKey || e.metaKey) && k === 'z' && !e.shiftKey){ e.preventDefault(); deshacer(); return; }
+  if((e.ctrlKey || e.metaKey) && (k === 'y' || (k === 'z' && e.shiftKey))){ e.preventDefault(); rehacer(); return; }
   if(e.target && /input|textarea/i.test(e.target.tagName)) return;
   if(k==='g'){ gizmo.setMode('translate'); configurarGizmo(); }
   if(k==='r'){ gizmo.setMode('rotate');    configurarGizmo(); }
@@ -2384,6 +2430,7 @@ function sofaBase(m, cx = 0){
   return piezas;
 }
 const anchoBrazo = v => v === 'sin brazo' ? 0 : parseInt(v,10)/100;
+const ALTO_SENTADA = .43;        // altura de sentada corriente; no hace falta tocarla
 
 const legs = (w,d,h,c,t=.07)=>{
   const o = [];
@@ -2461,11 +2508,10 @@ const CATALOG = [
   params:[
     {k:'ancho',   label:'Ancho',        min:1.20, max:4.00, paso:.05, val:2.10, metros:true},
     {k:'fondo',   label:'Fondo',        min:.80,  max:1.15, paso:.05, val:.95,  metros:true},
-    {k:'asiento', label:'Alto asiento', min:.36,  max:.52,  paso:.01, val:.43,  metros:true},
     {k:'alto',    label:'Alto total',   min:.65,  max:1.05, paso:.05, val:.85,  metros:true},
     {k:'brazo',   label:'Brazo',        ops:['20 cm','15 cm','25 cm','30 cm','sin brazo'], val:'20 cm'}
   ],
-  build:(p)=> sofaBase({ancho:p.ancho, fondo:p.fondo, asiento:p.asiento, alto:p.alto,
+  build:(p)=> sofaBase({ancho:p.ancho, fondo:p.fondo, asiento:ALTO_SENTADA, alto:p.alto,
                         brazo:anchoBrazo(p.brazo)})},
 
  {room:'Salón', name:'Sofá chaise longue', dim:'tus cotas',
@@ -2474,26 +2520,23 @@ const CATALOG = [
     {k:'chaise',  label:'Largo chaise',  min:1.20, max:2.20, paso:.05, val:1.60, metros:true},
     {k:'anchoCh', label:'Ancho chaise',  min:.70,  max:1.20, paso:.05, val:.90,  metros:true},
     {k:'fondo',   label:'Fondo',         min:.80,  max:1.15, paso:.05, val:.95,  metros:true},
-    {k:'asiento', label:'Alto asiento',  min:.36,  max:.52,  paso:.01, val:.43,  metros:true},
     {k:'alto',    label:'Alto total',    min:.65,  max:1.05, paso:.05, val:.85,  metros:true},
-    {k:'brazo',   label:'Brazo',         ops:['20 cm','15 cm','25 cm','30 cm','sin brazo'], val:'20 cm'},
     {k:'lado',    label:'Chaise a la',   ops:['derecha','izquierda'], val:'derecha'}
   ],
   build:(p)=>{
     const der = p.lado === 'derecha', sx = der ? 1 : -1;
-    const BR = anchoBrazo(p.brazo), CH = p.anchoCh, L = p.chaise, F = p.fondo;
+    const BR = 0, CH = p.anchoCh, L = p.chaise, F = p.fondo;   // la chaise va sin brazos
     const total = p.ancho + CH;
     const xCu = sx * (-total/2 + p.ancho/2);
     const xCh = sx * ( total/2 - CH/2);
-    const zAtras = -F/2, hPata = .14, hBase = p.asiento - .16;
+    const zAtras = -F/2, hPata = .14, hBase = ALTO_SENTADA - .16;
     const piezas = sofaBase({
-      ancho:p.ancho, fondo:F, asiento:p.asiento, alto:p.alto, brazo:BR,
-      brazoIzq: !der, brazoDer: der          // el brazo va por fuera, lejos de la chaise
+      ancho:p.ancho, fondo:F, asiento:ALTO_SENTADA, alto:p.alto, brazo:0
     }, xCu);
     // la chaise: asiento corrido, respaldo por fuera y nada por delante
     piezas.push(RB(CH, hBase - hPata, L, xCh, hPata + (hBase-hPata)/2, zAtras + L/2, PAL.telaCal, .05));
     piezas.push(...patasRect(CH, L, xCh, zAtras + L/2, hPata));
-    piezas.push(RB(CH-.06,.16, L-.10, xCh, p.asiento - .08, zAtras + L/2, PAL.tela, .07));
+    piezas.push(RB(CH-.06,.16, L-.10, xCh, ALTO_SENTADA - .08, zAtras + L/2, PAL.tela, .07));
     piezas.push(RB(CH,  p.alto - hBase, .20, xCh, (hBase + p.alto)/2, zAtras + .10, PAL.telaCal, .07));
     if(BR > 0)
       piezas.push(RB(BR, Math.min(p.alto,.65) - hPata, L,
@@ -2507,7 +2550,6 @@ const CATALOG = [
     {k:'ancho',   label:'Lado largo',   min:1.60, max:4.00, paso:.05, val:2.60, metros:true},
     {k:'corto',   label:'Lado corto',   min:1.40, max:3.20, paso:.05, val:2.00, metros:true},
     {k:'fondo',   label:'Fondo',        min:.80,  max:1.15, paso:.05, val:.95,  metros:true},
-    {k:'asiento', label:'Alto asiento', min:.36,  max:.52,  paso:.01, val:.43,  metros:true},
     {k:'alto',    label:'Alto total',   min:.65,  max:1.05, paso:.05, val:.85,  metros:true},
     {k:'brazo',   label:'Brazo',        ops:['20 cm','15 cm','25 cm','sin brazo'], val:'20 cm'},
     {k:'lado',    label:'Esquina a la', ops:['derecha','izquierda'], val:'derecha'}
@@ -2518,14 +2560,14 @@ const CATALOG = [
     const total = p.ancho + F;
     const xCu = sx * (-total/2 + p.ancho/2);
     const xAla = sx * ( total/2 - F/2);
-    const zAtras = -F/2, hPata = .14, hBase = p.asiento - .16;
+    const zAtras = -F/2, hPata = .14, hBase = ALTO_SENTADA - .16;
     const piezas = sofaBase({
-      ancho:p.ancho, fondo:F, asiento:p.asiento, alto:p.alto, brazo:BR,
+      ancho:p.ancho, fondo:F, asiento:ALTO_SENTADA, alto:p.alto, brazo:BR,
       brazoIzq: !der, brazoDer: der
     }, xCu);
     piezas.push(RB(F, hBase - hPata, C, xAla, hPata + (hBase-hPata)/2, zAtras + C/2, PAL.telaCal, .05));
     piezas.push(...patasRect(F, C, xAla, zAtras + C/2, hPata));
-    piezas.push(RB(F-.10,.16, C-.14, xAla, p.asiento - .08, zAtras + C/2, PAL.tela, .07));
+    piezas.push(RB(F-.10,.16, C-.14, xAla, ALTO_SENTADA - .08, zAtras + C/2, PAL.tela, .07));
     piezas.push(RB(.20, p.alto - hBase, C, xAla + sx*(F/2-.10), (hBase + p.alto)/2, zAtras + C/2, PAL.telaCal, .07));
     piezas.push(RB(F, p.alto - hBase, .20, xAla, (hBase + p.alto)/2, zAtras + C - .10, PAL.telaCal, .07));
     return piezas;
@@ -3016,6 +3058,7 @@ function reconstruirPieza(it){
 }
 
 function place(entry, estado){
+  if(!estado) apuntar();                 // colocar un mueble se puede deshacer
   if(entry.glb) return placeGLB(entry, estado);
   const params = entry.params
     ? Object.assign(valoresPorDefecto(entry), (estado && estado.pr) || {})
@@ -3153,7 +3196,8 @@ function estadoActual(){
     muebles: items.filter(i=>i.fromCatalog).map(i=>Object.assign(
       {e:i.entryName, w:!!i.enPared, c:i.colorFijo || null, cp:i.colores || null,
        pr:i.params || null, g:i.grupo || null}, tr(i))),
-    ifc: items.filter(i=>i.expressID && tocado(i)).map(i=>Object.assign({id:i.expressID}, tr(i)))
+    ifc: items.filter(i=>i.expressID && tocado(i)).map(i=>Object.assign({id:i.expressID}, tr(i))),
+    apartados: items.filter(i=>i.sustituido).map(i=>i.expressID)
   };
 }
 
@@ -3179,6 +3223,19 @@ function aplicarDiseno(d){
     it.mesh.updateMatrixWorld(true);
     sincronizarAristas(it);
   }
+  const fuera = new Set(d.apartados || []);
+  for(const it of items){
+    if(!it.expressID) continue;
+    const debeEstarFuera = fuera.has(it.expressID);
+    if(!!it.sustituido !== debeEstarFuera){
+      it.sustituido = debeEstarFuera;
+      it.visible = !debeEstarFuera;
+      it.mesh.visible = !debeEstarFuera;
+      if(it.edges) it.edges.visible = !debeEstarFuera && STYLES[style].edges > .07;
+    }
+  }
+  if(typeof pintarVolver === 'function') pintarVolver();
+  aplicarModoVista();
   if(d.corte != null){ document.getElementById('clip').value = d.corte; updateClip(); }
   buildFilters(); applyLook(); select(null);
   if(perdidos) toast(perdidos + ' pieza(s) del diseño no están en el catálogo');
@@ -3291,6 +3348,29 @@ function pintarDisenos(){
       ()=>{ const dd = leerDisenos(); delete dd[n]; escribirDisenos(dd); pintarDisenos(); }));
   }
 }
+
+/* ---------------- deshacer y rehacer ----------------
+   Se guarda una foto del estado antes de cada cambio; Ctrl+Z vuelve a la anterior. */
+const historia = [], futuro = [];
+let apuntando = false;
+function apuntar(){
+  if(apuntando || !items.length) return;
+  try{
+    historia.push(JSON.stringify(estadoActual()));
+    if(historia.length > 40) historia.shift();
+    futuro.length = 0;
+  }catch(_){}
+}
+function viajar(desde, hacia, aviso){
+  if(!desde.length){ toast(aviso); return; }
+  apuntando = true;
+  try{
+    hacia.push(JSON.stringify(estadoActual()));
+    aplicarDiseno(JSON.parse(desde.pop()));
+  }finally{ apuntando = false; }
+}
+const deshacer = ()=> viajar(historia, futuro, 'No hay nada que deshacer');
+const rehacer  = ()=> viajar(futuro, historia, 'No hay nada que rehacer');
 
 document.getElementById('designSave').onclick = async ()=>{
   const inp = document.getElementById('designName');

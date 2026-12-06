@@ -928,7 +928,7 @@ function finishModel(name){
   calcularCajasMuro();
   modoSims(modoVista);
   updateAreas();
-  window.__viewer = {items, model, camera, controls, get bbox(){return bbox;},
+  window.__viewer = {items, model, camera, controls, gizmo, girar:girarSeleccion, get bbox(){return bbox;},
     get muros(){return cajasMuro;}, resolver:resolverChoques, posar:posarEnSuelo};
   toast(name + ' · ' + items.length + ' piezas');
 }
@@ -1367,7 +1367,7 @@ renderer.domElement.addEventListener('pointerdown', e=>{
   const h = pickHit(e);
   if(!h) return;
   const it = h.it;
-  if(!it.isFurniture || it.locked || it.enPared) return;
+  if(!it.isFurniture || it.locked) return;
   if(selected !== it) select(it);
   const b = new THREE.Box3().setFromObject(it.mesh);
   planoSuelo.constant = -b.min.y;
@@ -1386,9 +1386,13 @@ renderer.domElement.addEventListener('pointermove', e=>{
   it.mesh.position.x = p.x + arrastre.dx;
   it.mesh.position.z = p.z + arrastre.dz;
   it.mesh.updateMatrixWorld(true);
-  posarEnSuelo(it);
-  resolverChoques(it);
-  snapSelected(true);
+  if(it.enPared){
+    pegarAPared(it);                // se desliza por la pared, sin bajar
+  }else{
+    posarEnSuelo(it);
+    resolverChoques(it);
+    snapSelected(true);
+  }
   sincronizarAristas(it);
   showProps(it); updateMeasures();
 });
@@ -1399,7 +1403,7 @@ function soltarArrastre(e){
   arrastre = null;
   controls.enabled = true;
   try{ renderer.domElement.releasePointerCapture(e.pointerId); }catch(_){}
-  snapSelected();
+  if(!it.enPared) snapSelected();
   sincronizarAristas(it);
   showDims(it); showProps(it); updateMeasures();
 }
@@ -1471,9 +1475,19 @@ function configurarGizmo(){
 function girarSeleccion(dir){
   if(!selected) return;
   if(selected.locked){ toast('Abre el candado para girarlo'); return; }
-  selected.mesh.rotation.y += dir * Math.PI/4;
-  selected.mesh.updateMatrixWorld(true);
-  if(selected.isFurniture){ posarEnSuelo(selected); resolverChoques(selected); }
+  if(selected.enPared){
+    // gira pegado a la pared y a su altura: no se convierte en un mueble de suelo
+    const alto = alturaColgado(selected);
+    selected.mesh.rotation.order = 'YXZ';
+    selected.mesh.rotation.y += dir * Math.PI/4;
+    selected.mesh.updateMatrixWorld(true);
+    ponerAlturaColgado(selected, alto);
+    pegarAPared(selected);
+  }else{
+    selected.mesh.rotation.y += dir * Math.PI/4;
+    selected.mesh.updateMatrixWorld(true);
+    if(selected.isFurniture){ posarEnSuelo(selected); resolverChoques(selected); }
+  }
   sincronizarAristas(selected);
   showDims(selected); showProps(selected); updateMeasures();
 }
@@ -1610,6 +1624,17 @@ function showDims(it){
          </span>
        </label>`
     ).join('') + '</div>' +
+    (it.enPared && !it.locked
+       ? `<div class="dimgrid" style="grid-template-columns:1fr">
+            <label>Altura desde el suelo
+              <span class="dimfield">
+                <button id="altMenos">−</button>
+                <input type="number" step="0.05" min="0" id="altPared" value="${alturaColgado(it).toFixed(2)}">
+                <button id="altMas">+</button>
+              </span>
+            </label>
+          </div>`
+       : '') +
     (it.puedePared && !it.locked
        ? `<div class="row"><button class="mini" id="btnPared">${it.enPared ? 'Apoyar en horizontal' : 'Colgar en la pared'}</button></div>`
        : '') +
@@ -1618,10 +1643,10 @@ function showDims(it){
   const bp = box.querySelector('#btnPared');
   if(bp) bp.onclick = ()=> colgarEnPared(it, !it.enPared);
 
-  box.querySelectorAll('.dimfield button').forEach(b=>{
+  box.querySelectorAll('.dimfield button[data-eje]').forEach(b=>{
     b.onclick = ()=> pasoDim(it, b.dataset.eje, +b.dataset.d);
   });
-  box.querySelectorAll('input').forEach(inp=>{
+  box.querySelectorAll('input[data-eje]').forEach(inp=>{
     inp.onkeydown = e=>{
       if(e.key === 'ArrowUp' || e.key === 'ArrowDown'){
         e.preventDefault();
@@ -1631,6 +1656,26 @@ function showDims(it){
     inp.oninput = ()=>{ const v = parseFloat(inp.value); if(v > .01) estirarSinRedibujar(it, inp.dataset.eje, v); };
     inp.onchange = ()=> showDims(it);
   });
+  const inAlt = box.querySelector('#altPared');
+  if(inAlt){
+    const mover = d=>{
+      const a = alturaColgado(it);
+      const redondo = Math.round(a / PASO_CM) * PASO_CM;
+      ponerAlturaColgado(it, Math.max(0, aPaso(
+        Math.abs(redondo - a) > 1e-4 && d > 0 ? redondo : redondo + d * PASO_CM)));
+      showDims(it); showProps(it); updateMeasures();
+    };
+    box.querySelector('#altMenos').onclick = ()=> mover(-1);
+    box.querySelector('#altMas').onclick   = ()=> mover(1);
+    inAlt.onkeydown = e=>{
+      if(e.key === 'ArrowUp' || e.key === 'ArrowDown'){ e.preventDefault(); mover(e.key === 'ArrowUp' ? 1 : -1); }
+    };
+    inAlt.oninput = ()=>{
+      const v = parseFloat(inAlt.value);
+      if(v >= 0){ ponerAlturaColgado(it, v); updateMeasures(); }
+    };
+  }
+
 }
 
 /* un toque de flecha = 5 cm, y siempre cae en múltiplo de 5 cm */
@@ -1669,8 +1714,21 @@ function showProps(it){
     `<tr><td>${k}</td><td>${String(v).replace(/[<>]/g,'')}</td></tr>`).join('')+'</table>';
 }
 
+/* un mueble colgado gira en horizontal pero conserva su inclinacion y su altura */
+function recomponerColgado(it){
+  const e = new THREE.Euler().setFromQuaternion(it.mesh.quaternion, 'YXZ');
+  it.mesh.rotation.order = 'YXZ';
+  it.mesh.rotation.set(it.inclinacion ?? 0, e.y, 0, 'YXZ');
+  it.mesh.updateMatrixWorld(true);
+}
 gizmo.addEventListener('objectChange', ()=>{
   if(!selected) return;
+  if(selected.isFurniture && selected.enPared && gizmo.mode === 'rotate'){
+    const alto = alturaColgado(selected);
+    recomponerColgado(selected);
+    ponerAlturaColgado(selected, alto);
+    pegarAPared(selected);
+  }
   if(selected.isFurniture && !selected.enPared){
     // los muebles no vuelcan: giran en horizontal y siguen apoyados en el suelo
     selected.mesh.rotation.x = 0;
@@ -1691,6 +1749,12 @@ gizmo.addEventListener('objectChange', ()=>{
 });
 gizmo.addEventListener('mouseUp', ()=>{
   if(!selected) return;
+  if(selected.isFurniture && selected.enPared){
+    const alto = alturaColgado(selected);
+    recomponerColgado(selected);
+    ponerAlturaColgado(selected, alto);
+    pegarAPared(selected);
+  }
   if(selected.isFurniture && !selected.enPared){
     if(gizmo.mode === 'scale') posarEnSuelo(selected);
     resolverChoques(selected);
@@ -2087,9 +2151,23 @@ function pegarAPared(it){
   return true;
 }
 
+/* altura del mueble colgado: del suelo de su planta a su canto inferior */
+function alturaColgado(it){
+  const b = new THREE.Box3().setFromObject(it.mesh);
+  return Math.max(0, b.min.y - sueloDe(b.min.y));
+}
+function ponerAlturaColgado(it, metros){
+  const b = new THREE.Box3().setFromObject(it.mesh);
+  it.mesh.position.y += (sueloDe(b.min.y) + metros) - b.min.y;
+  it.mesh.updateMatrixWorld(true);
+  sincronizarAristas(it);
+}
+
 function colgarEnPared(it, on){
   it.enPared = on;
   if(on){
+    it.mesh.rotation.order = 'YXZ';
+    it.inclinacion = Math.PI/2;
     it.mesh.rotation.x = Math.PI/2;
     it.mesh.updateMatrixWorld(true);
     const b = new THREE.Box3().setFromObject(it.mesh);
@@ -2141,6 +2219,8 @@ function place(entry, estado){
       it.mesh.position.y += (sueloDe(b.min.y) + entry.montaje) - b.min.y;
       it.mesh.updateMatrixWorld(true);
       it.enPared = true;
+      it.inclinacion = 0;
+      it.mesh.rotation.order = 'YXZ';
       if(!pegarAPared(it)) toast('Acércalo a una pared para que se cuelgue');
     }
   }

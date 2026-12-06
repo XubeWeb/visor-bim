@@ -1039,8 +1039,16 @@ function pick(ev){
   const m = new THREE.Vector2(((ev.clientX-r.left)/r.width)*2-1, -((ev.clientY-r.top)/r.height)*2+1);
   raycaster.setFromCamera(m, camera); raycaster.far = Infinity;
   const meshes = items.filter(i=>i.mesh.visible).map(i=>i.mesh);
-  const hit = raycaster.intersectObjects(meshes,false)[0];
-  return hit ? hit.object.userData.item : null;
+  // el ratón no debe tropezar con la parte del muro que el corte ha hecho invisible
+  for(const h of raycaster.intersectObjects(meshes, false)){
+    const it = h.object.userData.item;
+    if(!it) continue;
+    if(h.point.y > clipPlane.constant + 1e-4) continue;
+    const recortado = it.planoSims && it.mesh.material.clippingPlanes?.length === 2;
+    if(recortado && h.point.y > it.planoSims.constant + 1e-4) continue;
+    return it;
+  }
+  return null;
 }
 renderer.domElement.addEventListener('pointerdown', e=>{ e.target._dx=[e.clientX,e.clientY]; });
 renderer.domElement.addEventListener('pointerup', e=>{
@@ -1158,9 +1166,15 @@ function showDims(it){
          </span>
        </label>`
     ).join('') + '</div>' +
+    (it.puedePared && !it.locked
+       ? `<div class="row"><button class="mini" id="btnPared">${it.enPared ? '⤓ Apoyarla en horizontal' : '⇪ Colgarla en la pared'}</button></div>`
+       : '') +
     `<div class="hint">${it.locked
         ? 'Abre el candado para cambiar las medidas'
         : 'Metros. Las flechas van de 5 en 5 cm; a mano puedes poner cualquier valor'}</div>`;
+
+  const bp = box.querySelector('#btnPared');
+  if(bp) bp.onclick = ()=> colgarEnPared(it, !it.enPared);
 
   box.querySelectorAll('.spin button').forEach(b=>{
     b.onclick = ()=> pasoDim(it, b.dataset.eje, +b.dataset.d);
@@ -1215,27 +1229,31 @@ function showProps(it){
 
 gizmo.addEventListener('objectChange', ()=>{
   if(!selected) return;
-  if(selected.isFurniture){
+  if(selected.isFurniture && !selected.enPared){
     // los muebles no vuelcan: giran en horizontal y siguen apoyados en el suelo
     selected.mesh.rotation.x = 0;
     selected.mesh.rotation.z = 0;
     selected.mesh.updateMatrixWorld(true);
   }
   if(selected.isFurniture){
-    if(gizmo.mode !== 'scale') posarEnSuelo(selected);
-    resolverChoques(selected);
-    snapSelected(true);
+    if(selected.enPared){
+      if(gizmo.mode === 'translate') pegarAPared(selected);
+    }else{
+      if(gizmo.mode !== 'scale') posarEnSuelo(selected);
+      resolverChoques(selected);
+      snapSelected(true);
+    }
   }
   sincronizarAristas(selected);
   showDims(selected); showProps(selected); updateMeasures();
 });
 gizmo.addEventListener('mouseUp', ()=>{
   if(!selected) return;
-  if(selected.isFurniture){
+  if(selected.isFurniture && !selected.enPared){
     if(gizmo.mode === 'scale') posarEnSuelo(selected);
     resolverChoques(selected);
+    snapSelected();
   }
-  snapSelected();
   sincronizarAristas(selected);
   showDims(selected); showProps(selected); updateMeasures();
 });
@@ -1267,7 +1285,8 @@ addEventListener('keydown', e=>{
 const PAL = {
   madera:'#c9a87a', maderaOsc:'#8d6f4e', tela:'#aebdd2', telaCal:'#d9c0a8',
   blanco:'#eef1f5', gris:'#9aa4b2', oscuro:'#4f5866', metal:'#b7bec9',
-  verde:'#8fb98a', tierra:'#b98a6a', crema:'#e8e0cf', agua:'#cfe2ea'
+  verde:'#8fb98a', tierra:'#b98a6a', crema:'#e8e0cf', agua:'#cfe2ea',
+  naranja:'#e2702c', naranjaOsc:'#b4511a', cromo:'#c6cad1'
 };
 function paint(g,c){
   const col = new THREE.Color(c), n = g.attributes.position.count;
@@ -1287,6 +1306,26 @@ const CY = (r,h,x,y,z,c,seg=14)=>{
 };
 const CO = (r1,r2,h,x,y,z,c)=>{
   const g = new THREE.CylinderGeometry(r1,r2,h,16);
+  g.translate(x,y,z); return paint(g,c);
+};
+/* caja con inclinación, brazo radial y botón: para piezas con algo más de forma */
+const BR = (w,h,d,x,y,z,c,rx=0,ry=0)=>{
+  const g = new THREE.BoxGeometry(w,h,d);
+  if(rx) g.rotateX(rx);
+  if(ry) g.rotateY(ry);
+  g.translate(x,y,z); return paint(g,c);
+};
+const BRAD = (w,h,d,rad,y,c,ang)=>{
+  const g = new THREE.BoxGeometry(w,h,d);
+  g.translate(rad,y,0); g.rotateY(ang); return paint(g,c);
+};
+const TO = (rad,tubo,x,y,z,c,rx=0)=>{
+  const g = new THREE.TorusGeometry(rad,tubo,14,30);
+  if(rx) g.rotateX(rx);
+  g.translate(x,y,z); return paint(g,c);
+};
+const SP = (r,x,y,z,c)=>{
+  const g = new THREE.SphereGeometry(r,10,8);
   g.translate(x,y,z); return paint(g,c);
 };
 const legs = (w,d,h,c,t=.07)=>{
@@ -1328,6 +1367,14 @@ const CATALOG = [
    B(.9,.3,.85, 0,.25,0, PAL.telaCal), B(.9,.5,.2, 0,.55,-.32, PAL.telaCal),
    B(.18,.45,.85, -.36,.5,0, PAL.telaCal), B(.18,.45,.85, .36,.5,0, PAL.telaCal),
    ...legs(.9,.85,.1,PAL.maderaOsc,.06)]},
+ {room:'Salón', name:'Butaca giratoria', dim:'0,75 × 0,80', build:()=>[
+   ...[0,1,2,3,4].map(i=>BRAD(.32,.025,.05, .17,.03, PAL.cromo, i*Math.PI*2/5)),
+   CY(.055,.07, 0,.055,0, PAL.cromo),
+   CY(.038,.18, 0,.15,0, PAL.cromo),
+   B(.72,.17,.70, 0,.31,0, PAL.naranja),
+   B(.66,.07,.64, 0,.42,0, PAL.naranja),
+   BR(.72,.48,.15, 0,.62,-.29, PAL.naranja, -.13),
+   ...[-.19,.19].flatMap(x=>[SP(.028, x,.74,-.21, PAL.naranjaOsc), SP(.028, x,.56,-.235, PAL.naranjaOsc)])]},
  {room:'Salón', name:'Mesa centro', dim:'1,10 × 0,60', build:()=>[
    B(1.1,.05,.6, 0,.4,0, PAL.madera), ...legs(1.1,.6,.38,PAL.maderaOsc,.06),
    B(1,.03,.5, 0,.2,0, PAL.crema)]},
@@ -1355,6 +1402,10 @@ const CATALOG = [
    B(1.4,.04,.7, 0,.74,0, PAL.blanco), ...legs(1.4,.7,.72,PAL.metal,.05),
    B(.55,.03,.33, .25,.77,-.08, PAL.oscuro), B(.55,.35,.02, .25,.95,-.24, PAL.oscuro),
    B(.5,.3,.03, -.3,.76,0, PAL.crema)]},
+ {room:'Salón', name:'Lámpara donut', dim:'Ø0,31', pared:true, build:()=>[
+   TO(.105,.055, 0,.055,0, PAL.naranja, -Math.PI/2),
+   CY(.05,.03, 0,.045,0, PAL.naranjaOsc, 16),
+   CY(.055,.012, 0,.004,0, PAL.cromo, 16)]},
  {room:'Comedor y trabajo', name:'Lámpara de pie', dim:'0,40 × 0,40', build:()=>[
    CY(.17,.03, 0,.015,0, PAL.oscuro), CY(.02,1.45, 0,.74,0, PAL.metal),
    CO(.2,.13,.3, 0,1.6,0, PAL.crema)]},
@@ -1458,6 +1509,59 @@ function resolverChoques(it){
   }
 }
 
+/* pega una pieza a la cara del muro más cercano, mirando hacia la habitación */
+const DIRS = [
+  {v:new THREE.Vector3( 1,0,0), giro:-Math.PI/2},
+  {v:new THREE.Vector3(-1,0,0), giro: Math.PI/2},
+  {v:new THREE.Vector3(0,0, 1), giro: Math.PI},
+  {v:new THREE.Vector3(0,0,-1), giro: 0}
+];
+function pegarAPared(it){
+  const b = new THREE.Box3().setFromObject(it.mesh);
+  const c = b.getCenter(new THREE.Vector3());
+  const tam = b.getSize(new THREE.Vector3());
+  const otros = items.filter(i=>!i.isFurniture && i.mesh.visible && /wall|curtain|parapet|column/i.test(i.category)).map(i=>i.mesh);
+  if(!otros.length) return false;
+  let mejor = null;
+  for(const d of DIRS){
+    raycaster.set(c, d.v); raycaster.far = 3;
+    const hit = raycaster.intersectObjects(otros, false)[0];
+    if(hit && (!mejor || hit.distance < mejor.dist)) mejor = {dist:hit.distance, punto:hit.point, d};
+  }
+  if(!mejor) return false;
+  it.mesh.rotation.y = mejor.d.giro;
+  it.mesh.updateMatrixWorld(true);
+  const nb = new THREE.Box3().setFromObject(it.mesh);
+  const nc = nb.getCenter(new THREE.Vector3());
+  const fondo = Math.abs(mejor.d.v.x) ? (nb.max.x-nb.min.x) : (nb.max.z-nb.min.z);
+  const destino = mejor.punto.clone().addScaledVector(mejor.d.v, -(fondo/2 + .015));
+  it.mesh.position.x += destino.x - nc.x;
+  it.mesh.position.z += destino.z - nc.z;
+  it.mesh.updateMatrixWorld(true);
+  return true;
+}
+
+function colgarEnPared(it, on){
+  it.enPared = on;
+  if(on){
+    it.mesh.rotation.x = Math.PI/2;
+    it.mesh.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(it.mesh);
+    const alturaOjo = sueloDe(b.min.y) + 1.45;
+    it.mesh.position.y += alturaOjo - b.getCenter(new THREE.Vector3()).y;
+    it.mesh.updateMatrixWorld(true);
+    if(!pegarAPared(it)) toast('No hay ningún muro cerca: acércala y vuelve a colgarla');
+    else toast('Colgada en la pared · muévela y se queda pegada');
+  }else{
+    it.mesh.rotation.x = 0;
+    it.mesh.updateMatrixWorld(true);
+    posarEnSuelo(it);
+    toast('Apoyada sobre el suelo o el mueble');
+  }
+  sincronizarAristas(it);
+  showDims(it); showProps(it); updateMeasures();
+}
+
 /* posa una pieza sobre lo que tenga debajo, sin tocar su posición en planta */
 function posarEnSuelo(it){
   const b = new THREE.Box3().setFromObject(it.mesh);
@@ -1473,7 +1577,7 @@ function place(entry, estado){
     category:'Mueble · '+entry.name,
     baseColor:new THREE.Color(PAL.madera), baseOpacity:1,
     isFurniture:true, vcol:true, locked:false,
-    fromCatalog:true, entryName:entry.name
+    fromCatalog:true, entryName:entry.name, puedePared: !!entry.pared
   });
   it.level = 0; it.levelName = entry.room;
 
@@ -1554,7 +1658,7 @@ function estadoActual(){
     fecha: new Date().toISOString(),
     modelo: (document.getElementById('modelSel') || {}).value || '',
     corte: +document.getElementById('clip').value,
-    muebles: items.filter(i=>i.fromCatalog).map(i=>Object.assign({e:i.entryName}, tr(i))),
+    muebles: items.filter(i=>i.fromCatalog).map(i=>Object.assign({e:i.entryName, w:!!i.enPared}, tr(i))),
     ifc: items.filter(i=>i.expressID && tocado(i)).map(i=>Object.assign({id:i.expressID}, tr(i)))
   };
 }
@@ -1564,7 +1668,7 @@ function aplicarDiseno(d){
   let perdidos = 0;
   for(const m of (d.muebles || [])){
     const entry = CATALOG.find(c=>c.name === m.e);
-    if(entry) place(entry, m); else perdidos++;
+    if(entry){ const it = place(entry, m); if(it && m.w) it.enPared = true; } else perdidos++;
   }
   const porId = new Map(items.filter(i=>i.expressID).map(i=>[i.expressID, i]));
   for(const o of (d.ifc || [])){

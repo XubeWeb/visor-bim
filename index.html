@@ -176,29 +176,11 @@
 
 <div class="panel" id="left">
   <div class="selhead">
-    <h1>Visor BIM · prototipo</h1>
+    <h1>Mi casa</h1>
     <button id="panelToggle" class="mini" title="Plegar el panel">▾</button>
   </div>
-  <div class="drop" id="drop">Arrastra aquí un <b>.ifc</b><br>o un mueble <b>.glb / .gltf</b></div>
-  <input type="file" id="file" accept=".ifc,.glb,.gltf" hidden>
-  <select id="modelSel"><option>cargando…</option></select>
 
-  <h2>Catálogo</h2>
-  <div id="catalog"></div>
-  <details id="fuentes"><summary>¿De dónde saco más muebles?</summary>
-  <div class="links" id="sources" style="margin-top:8px">
-    Más muebles en glTF (CC0):
-    <a href="https://kaylousberg.itch.io/furniture-bits" target="_blank" rel="noopener">KayKit</a> ·
-    <a href="https://kenney.nl/assets" target="_blank" rel="noopener">Kenney</a> ·
-    <a href="https://opengameart.org/content/furniture-low-poly" target="_blank" rel="noopener">OpenGameArt</a> ·
-    <a href="https://sketchfab.com/search?features=downloadable&licenses=7c23a1ba438d4306920229c12afcb5f9&type=models" target="_blank" rel="noopener">Sketchfab CC0</a><br>
-    De fabricante (RFA/IFC/GLB):
-    <a href="https://www.arcat.com/search/furniture/bim" target="_blank" rel="noopener">ARCAT</a> ·
-    <a href="https://business.bimobject.com/solutions/how-it-works" target="_blank" rel="noopener">BIMobject</a>
-  </div>
-  </details>
-
-  <h2>Ver el interior</h2>
+  <h2>Cómo se ve</h2>
   <div class="seg">
     <button id="modoBajos" class="on">Muros bajos</button>
     <button id="modoEnteros">Muros enteros</button>
@@ -206,14 +188,27 @@
   </div>
   <div class="hint" id="simsTxt">—</div>
 
-  <h2>Girar la vista</h2>
+  <h2>Punto de vista</h2>
   <div class="seg">
     <button id="camLeft" title="Girar 45° (tecla ,)">↶</button>
     <button id="camDown" title="Bajar la vista">▾</button>
     <button id="camUp" title="Subir la vista">▴</button>
     <button id="camRight" title="Girar 45° (tecla .)">↷</button>
   </div>
-  <div class="hint">arrastrar: orbitar · rueda: zoom · botón derecho: mover el plano</div>
+  <div class="seg" style="margin-top:5px">
+    <button id="vistaPlanta">Vista de planta</button>
+    <button id="vista3D" class="on">Vista en 3D</button>
+  </div>
+  <div class="hint">arrastrar: orbitar · rueda: zoom · botón derecho: mover</div>
+
+  <h2>Medidas de las estancias</h2>
+  <div class="seg">
+    <button id="medOn">Mostrar</button>
+    <button id="medOff" class="on">Ocultar</button>
+  </div>
+
+  <h2>Muebles</h2>
+  <div id="catalog"></div>
 
   <h2>Mis diseños</h2>
   <div class="row">
@@ -221,6 +216,27 @@
     <button id="designSave">Guardar</button>
   </div>
   <div id="designList"></div>
+
+  <details>
+    <summary>Cambiar de modelo</summary>
+    <div class="drop" id="drop" style="margin-top:8px">Arrastra aquí un <b>.ifc</b><br>o un mueble <b>.glb / .gltf</b></div>
+    <input type="file" id="file" accept=".ifc,.glb,.gltf" hidden>
+    <select id="modelSel"><option>cargando…</option></select>
+  </details>
+
+  <details>
+    <summary>Más muebles para descargar</summary>
+    <div class="links" id="sources" style="margin-top:8px">
+      En glTF, gratis y libres (CC0):
+      <a href="https://kaylousberg.itch.io/furniture-bits" target="_blank" rel="noopener">KayKit</a> ·
+      <a href="https://kenney.nl/assets" target="_blank" rel="noopener">Kenney</a> ·
+      <a href="https://opengameart.org/content/furniture-low-poly" target="_blank" rel="noopener">OpenGameArt</a> ·
+      <a href="https://sketchfab.com/search?features=downloadable&licenses=7c23a1ba438d4306920229c12afcb5f9&type=models" target="_blank" rel="noopener">Sketchfab CC0</a><br>
+      De fabricante (RFA/IFC/GLB):
+      <a href="https://www.arcat.com/search/furniture/bim" target="_blank" rel="noopener">ARCAT</a> ·
+      <a href="https://business.bimobject.com/solutions/how-it-works" target="_blank" rel="noopener">BIMobject</a>
+    </div>
+  </details>
 
   <details>
     <summary>Opciones avanzadas</summary>
@@ -235,11 +251,11 @@
     <h2>Colorear por</h2>
     <div class="seg" id="colorby"></div>
 
-    <h2>Medición</h2>
-    <label><input type="checkbox" id="optDims" checked> Cotas del elemento</label>
-    <label><input type="checkbox" id="optDist" checked> Distancias a muros</label>
-    <label><input type="checkbox" id="optArea"> Áreas de zonas</label>
-    <label><input type="checkbox" id="optSnap" checked> Imán a muros (10 cm)</label>
+    <h2>Cotas</h2>
+    <label><input type="checkbox" id="optDims" checked> Medidas del elemento</label>
+    <label><input type="checkbox" id="optDist" checked> Distancias a los muros</label>
+    <label><input type="checkbox" id="optArea"> Medidas de las estancias</label>
+    <label><input type="checkbox" id="optSnap" checked> Imán a los muros (10 cm)</label>
 
     <h2>Altura de los muros bajos</h2>
     <div class="row">
@@ -252,10 +268,10 @@
     <input type="range" id="clip" min="0" max="1" step="0.005" value="1">
     <div class="hint" id="clipTxt">—</div>
 
-    <h2>Categorías</h2>
+    <h2>Qué se ve</h2>
     <div id="cats"></div>
 
-    <h2>Niveles</h2>
+    <h2>Plantas</h2>
     <div id="levels"></div>
 
     <h2>Diseños: copia de seguridad</h2>
@@ -268,7 +284,6 @@
     <h2>Atajos de teclado</h2>
     <div class="kbd">
       <b>Clic</b> seleccionar · <b>Doble clic</b> encuadrar<br>
-      <b>Rueda</b> zoom hacia el ratón · <b>Botón dcho.</b> paneo<br>
       <b>,</b> y <b>.</b> giran la vista 45° · <b>Q</b> y <b>E</b> giran el mueble<br>
       <b>Mayús</b> mientras giras: ángulo libre<br>
       <b>G</b> mover · <b>R</b> girar · <b>S</b> estirar · <b>Esc</b> soltar<br>
@@ -346,7 +361,7 @@ controls.dampingFactor = .075;
 controls.zoomToCursor = true;          // zoom hacia el puntero
 controls.zoomSpeed = .9;
 controls.maxPolarAngle = Math.PI*0.495;
-controls.minPolarAngle = .18;
+controls.minPolarAngle = .02;
 controls.mouseButtons = {LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN};
 controls.touches = {ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN};
 
@@ -361,11 +376,19 @@ function leerVista(){
 }
 function moverVista(dTheta, dPhi){
   const v = camAnim ? camAnim.hasta : leerVista();
-  const phi = THREE.MathUtils.clamp(v.phi + dPhi, .25, Math.PI*0.48);
+  const phi = THREE.MathUtils.clamp(v.phi + dPhi, .03, Math.PI*0.48);
   camAnim = {
     t0: performance.now(),
     desde: leerVista(),
     hasta: {theta: v.theta + dTheta, phi, r: v.r}
+  };
+}
+function ponerVista(phi){
+  const v = camAnim ? camAnim.hasta : leerVista();
+  camAnim = {
+    t0: performance.now(),
+    desde: leerVista(),
+    hasta: {theta: v.theta, phi: THREE.MathUtils.clamp(phi, .03, Math.PI*0.48), r: v.r}
   };
 }
 function animarVista(){
@@ -880,6 +903,7 @@ document.getElementById('simsAlt').oninput = e=>{
 };
 
 const panelIzq = document.getElementById('left');
+if(innerWidth <= 820) panelIzq.classList.add('plegado');
 document.getElementById('panelToggle').onclick = ()=> panelIzq.classList.toggle('plegado');
 document.querySelectorAll('#barra button').forEach(b=>{
   b.onclick = ()=>({
@@ -887,6 +911,26 @@ document.querySelectorAll('#barra button').forEach(b=>{
     up:   ()=>moverVista(0,-0.22), down: ()=>moverVista(0, 0.22)
   })[b.dataset.cam]();
 });
+
+const btnPlanta = document.getElementById('vistaPlanta');
+const btn3D = document.getElementById('vista3D');
+function marcarVista(planta){
+  btnPlanta.className = planta ? 'on' : '';
+  btn3D.className = planta ? '' : 'on';
+}
+btnPlanta.onclick = ()=>{ ponerVista(.04);  marcarVista(true);  toast('Vista de planta'); };
+btn3D.onclick     = ()=>{ ponerVista(.95);  marcarVista(false); toast('Vista en 3D'); };
+
+const optArea = document.getElementById('optArea');
+const btnMedOn = document.getElementById('medOn'), btnMedOff = document.getElementById('medOff');
+function marcarMedidas(on){
+  optArea.checked = on;
+  btnMedOn.className = on ? 'on' : '';
+  btnMedOff.className = on ? '' : 'on';
+  updateAreas();
+}
+btnMedOn.onclick  = ()=>{ marcarMedidas(true);  toast('Se miden los suelos de cada estancia'); };
+btnMedOff.onclick = ()=> marcarMedidas(false);
 
 document.getElementById('camLeft').onclick  = ()=> moverVista(-PASO, 0);
 document.getElementById('camRight').onclick = ()=> moverVista( PASO, 0);
@@ -898,7 +942,7 @@ document.getElementById('optNivel').onchange = e=>{
     controls.minPolarAngle = controls.maxPolarAngle = phi;
     toast('Vista a nivel: al orbitar no cambia la altura');
   }else{
-    controls.minPolarAngle = .18;
+    controls.minPolarAngle = .02;
     controls.maxPolarAngle = Math.PI*0.495;
     toast('Órbita libre en vertical y horizontal');
   }

@@ -1517,8 +1517,14 @@ function pintarSeleccion(){
 }
 
 function highlight(it,on){
-  it.mesh.material.emissive = on ? HL.clone().multiplyScalar(.4) : new THREE.Color(0,0,0);
+  // un velo suave: antes tenia tanto color que un mueble gris parecia de madera
+  it.mesh.material.emissive = on ? HL.clone().multiplyScalar(.13) : new THREE.Color(0,0,0);
   it.mesh.material.needsUpdate = true;
+  if(it.edges){
+    it.edges.material.color.set(on ? 0xb45309 : 0x3a4049);
+    it.edges.material.opacity = on ? .75 : .16;     // se marca por el contorno
+    it.edges.material.needsUpdate = true;
+  }
 }
 function pick(ev, devolverHit){
   const r = renderer.domElement.getBoundingClientRect();
@@ -2308,7 +2314,7 @@ const PAL = {
   blanco:'#eef1f5', gris:'#9aa4b2', oscuro:'#4f5866', metal:'#b7bec9',
   verde:'#8fb98a', tierra:'#b98a6a', crema:'#e8e0cf', agua:'#cfe2ea',
   naranja:'#e2702c', naranjaOsc:'#b4511a', cromo:'#c6cad1',
-  topo:'#8b8276', topoOsc:'#6b6358', nogalOsc:'#4a3a2f', pantalla:'#15171b'
+  topo:'#8b8276', topoOsc:'#6b6358', antracita:'#3c3f42', antracitaOsc:'#2b2e31', nogalOsc:'#4a3a2f', pantalla:'#15171b'
 };
 function paint(g,c){
   const col = new THREE.Color(c), n = g.attributes.position.count;
@@ -2627,6 +2633,63 @@ const CATALOG = [
       B(.28,.22,.035, 0, (H + m*2)*.5, -.03, PAL.oscuro),              // soporte de pared
       B(.09,.012,.012, 0, (H + m*2)*.14, .032, PAL.gris)               // piloto / logotipo
     ];
+  }},
+
+ {room:'Terraza y jardín', name:'Mesa jardín extensible', dim:'0,80-1,60 × 0,80 · 75 alto',
+  params:[
+    {k:'largo', label:'Largo', min:.80, max:1.60, paso:.10, val:.80, metros:true},
+    {k:'fondo', label:'Fondo', min:.70, max:.95, paso:.05, val:.80, metros:true},
+    {k:'alto',  label:'Alto',  min:.70, max:.78, paso:.01, val:.75, metros:true}
+  ],
+  build:(p)=>{
+    /* Devoko extensible: 80x80x75 cerrada, abre hasta 160. Aluminio gris oscuro,
+       tablero de lamas y pata cuadrada con pie regulable. */
+    const AL = PAL.antracita, OS = PAL.antracitaOsc;
+    const L = p.largo, F = p.fondo, H = p.alto;
+    const pata = .045, faldon = .055, grueso = .022;
+    const yTab = H - grueso/2, yFal = H - grueso - faldon/2;
+    const piezas = [];
+
+    // tablero de lamas a lo ancho, con su junta
+    const nL = Math.max(6, Math.round((F - .04) / .085));
+    const anchoL = (F - .04) / nL;
+    for(let i=0;i<nL;i++){
+      const z = -F/2 + .02 + anchoL*(i + .5);
+      piezas.push(B(L - .02, grueso, anchoL - .008, 0, yTab, z, AL));
+    }
+    // marco perimetral
+    piezas.push(B(L, grueso + .004, .03, 0, yTab, -F/2 + .015, OS));
+    piezas.push(B(L, grueso + .004, .03, 0, yTab,  F/2 - .015, OS));
+    piezas.push(B(.03, grueso + .004, F, -L/2 + .015, yTab, 0, OS));
+    piezas.push(B(.03, grueso + .004, F,  L/2 - .015, yTab, 0, OS));
+    // faldón bajo el tablero
+    piezas.push(B(L - .02, faldon, .022, 0, yFal, -F/2 + .035, AL));
+    piezas.push(B(L - .02, faldon, .022, 0, yFal,  F/2 - .035, AL));
+    piezas.push(B(.022, faldon, F - .09, -L/2 + .035, yFal, 0, AL));
+    piezas.push(B(.022, faldon, F - .09,  L/2 - .035, yFal, 0, AL));
+
+    // patas: las cuatro de siempre, en el cuerpo central de 80 cm
+    const central = Math.min(L, .80);
+    const xs = [-central/2 + pata/2 + .015, central/2 - pata/2 - .015];
+    const zs = [-F/2 + pata/2 + .02, F/2 - pata/2 - .02];
+    const hPata = H - grueso - faldon;
+    for(const x of xs) for(const z of zs){
+      piezas.push(B(pata, hPata, pata, x, hPata/2 + .008, z, AL));
+      piezas.push(B(pata + .008, .016, pata + .008, x, .008, z, OS));   // pie regulable
+    }
+    // al abrirla salen dos alas, cada una con su pata
+    if(L > .82){
+      for(const sx of [-1, 1]){
+        const x = sx * (L/2 - pata/2 - .04);
+        for(const z of zs){
+          piezas.push(B(pata - .006, hPata, pata - .006, x, hPata/2 + .008, z, AL));
+          piezas.push(B(pata, .016, pata, x, .008, z, OS));
+        }
+        // la junta donde arranca el ala
+        piezas.push(B(.006, grueso + .006, F - .04, sx * .40, yTab, 0, OS));
+      }
+    }
+    return piezas;
   }},
 
  {room:'Terraza y jardín', name:'Silla plegable exterior', dim:'0,57 × 0,56 · 86,5 alto',

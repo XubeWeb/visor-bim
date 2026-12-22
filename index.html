@@ -2307,7 +2307,8 @@ const PAL = {
   madera:'#c9a87a', maderaOsc:'#8d6f4e', tela:'#aebdd2', telaCal:'#d9c0a8',
   blanco:'#eef1f5', gris:'#9aa4b2', oscuro:'#4f5866', metal:'#b7bec9',
   verde:'#8fb98a', tierra:'#b98a6a', crema:'#e8e0cf', agua:'#cfe2ea',
-  naranja:'#e2702c', naranjaOsc:'#b4511a', cromo:'#c6cad1'
+  naranja:'#e2702c', naranjaOsc:'#b4511a', cromo:'#c6cad1',
+  topo:'#8b8276', topoOsc:'#6b6358', nogalOsc:'#4a3a2f', pantalla:'#15171b'
 };
 function paint(g,c){
   const col = new THREE.Color(c), n = g.attributes.position.count;
@@ -2583,6 +2584,84 @@ const CATALOG = [
     piezas.push(RB(F-.10,.16, C-.14, xAla, ALTO_SENTADA - .08, zAtras + C/2, PAL.tela, .07));
     piezas.push(RB(.20, p.alto - hBase, C, xAla + sx*(F/2-.10), (hBase + p.alto)/2, zAtras + C/2, PAL.telaCal, .07));
     piezas.push(RB(F, p.alto - hBase, .20, xAla, (hBase + p.alto)/2, zAtras + C - .10, PAL.telaCal, .07));
+    return piezas;
+  }},
+
+ {room:'Salón', name:'Mesa auxiliar sofá', dim:'0,80 × 0,31 · 52 alto',
+  params:[
+    {k:'ancho', label:'Ancho', min:.50, max:1.20, paso:.05, val:.80, metros:true},
+    {k:'fondo', label:'Fondo', min:.25, max:.45, paso:.01, val:.31, metros:true},
+    {k:'alto',  label:'Alto',  min:.40, max:.65, paso:.01, val:.52, metros:true}
+  ],
+  build:(p)=>{
+    // la de IKEA: 80 x 31 x 52, con 7 cm de hueco bajo el mueble, balda y divisor
+    const A = p.ancho, F = p.fondo, H = p.alto, M = PAL.nogalOsc, e = .018, hueco = .07;
+    const yBajo = hueco + e/2, yBalda = hueco + (H - e - hueco)*.52;
+    return [
+      B(A, e, F, 0, H - e/2, 0, M),                          // tablero de arriba
+      B(A - .04, e, F - .02, 0, yBajo, 0, M),                // tablero de abajo
+      B(e, H - e, F, -A/2 + e/2, (H - e)/2 + e/2, 0, M),     // panel lateral
+      B(A - e*3, e, F - .02, (A - e*3)/2 - A/2 + e*1.5 + (A-e*3)/2*0, yBalda, 0, M),
+      B(e, H - hueco - e*2, F - .02, A*.14, (H - hueco)/2 + hueco/2, 0, M),  // divisor
+      B(A - .06, .022, .018, 0, hueco + .02, -F/2 + .03, M), // listón de apoyo trasero
+      B(.05, hueco, F - .04,  A/2 - .05, hueco/2, 0, PAL.oscuro),
+      B(.05, hueco, F - .04, -A/2 + .05, hueco/2, 0, PAL.oscuro)
+    ];
+  }},
+
+ {room:'Salón', name:'Televisor de pared', dim:'65" · 1,45 × 0,83', pared:true, montaje:1.00,
+  params:[
+    {k:'pulgadas', label:'Pulgadas', min:32, max:98, paso:1, val:65},
+    {k:'marco',    label:'Marco',    ops:['fino','medio'], val:'fino'}
+  ],
+  build:(p)=>{
+    // 16:9 reales: 65" son 143,9 x 80,9 cm de panel
+    const diag = p.pulgadas * .0254;
+    const W = diag * 0.8716, H = diag * 0.4903;
+    const m = p.marco === 'fino' ? .008 : .022;
+    const fondo = .055;
+    return [
+      B(W + m*2, H + m*2, .022, 0, (H + m*2)/2, .014, PAL.oscuro),     // marco
+      B(W, H, .004, 0, (H + m*2)/2, .027, PAL.pantalla),               // pantalla
+      B(W*.62, H*.55, fondo, 0, (H + m*2)*.55, -fondo/2 + .016, PAL.gris), // caja trasera
+      B(.28,.22,.035, 0, (H + m*2)*.5, -.03, PAL.oscuro),              // soporte de pared
+      B(.09,.012,.012, 0, (H + m*2)*.14, .032, PAL.gris)               // piloto / logotipo
+    ];
+  }},
+
+ {room:'Terraza y jardín', name:'Silla plegable exterior', dim:'0,57 × 0,56 · 86,5 alto',
+  build:()=>{
+    /* Kave Home TISNO: 56,5 ancho x 56 fondo x 86,5 alto; asiento a 48, brazos a 64,5.
+       Estructura de tubo de aluminio en topo con asiento y respaldo de texteline. */
+    const AL = PAL.topo, TX = PAL.topoOsc;
+    const A = .525, HS = .48, HB = .645, HT = .858;   // +salientes = 56,5 x 86,5
+    const zDel = .245, zTra = -.19, zAlto = -.275;      // 56 cm de fondo entre extremos
+    const t = .024, piezas = [];
+    const incl = Math.atan2(zTra - zAlto, HT - .10);     // lo que se echa atrás el respaldo
+
+    for(const sx of [-1, 1]){
+      const x = sx * (A/2 - t/2);
+      // pata delantera, ligeramente abierta
+      piezas.push(BR(t, HS + .02, t, x, (HS + .02)/2, zDel - .02, AL, -.05));
+      // pata trasera que sigue de una pieza hasta el respaldo
+      piezas.push(BR(t, HT, t, x, HT/2, (zTra + zAlto)/2, AL, incl));
+      // travesaño del asiento, de pata a pata
+      piezas.push(B(t, t, zDel - zTra, x, HS, (zDel + zTra)/2, AL));
+      // reposabrazos con su soporte
+      piezas.push(B(t + .014, t, .34, x, HB, zDel - .19, AL));
+      piezas.push(CY(.012, HB - HS, x, (HB + HS)/2, zDel - .035, AL, 10));
+      piezas.push(TO(.035, .012, x, HB - .035, zDel - .35, AL, 0));
+      // pies de apoyo
+      piezas.push(B(t + .006, .012, .05, x, .006, zDel - .02, PAL.oscuro));
+      piezas.push(B(t + .006, .012, .05, x, .006, zTra + .01, PAL.oscuro));
+    }
+    // travesaños que cruzan
+    piezas.push(B(A - t, t, t, 0, .11, zDel - .03, AL));
+    piezas.push(B(A - t, t, t, 0, .13, zTra + .02, AL));
+    piezas.push(B(A - t, t, t, 0, HT - .015, zAlto + .015, AL));
+    // tela: asiento y respaldo
+    piezas.push(B(A - t*2, .014, zDel - zTra - .05, 0, HS + .014, (zDel + zTra)/2, TX));
+    piezas.push(BR(A - t*2, .34, .014, 0, HT - .18, zTra - .06, TX, incl));
     return piezas;
   }},
 
